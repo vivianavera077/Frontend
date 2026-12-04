@@ -1,0 +1,66 @@
+name: stylemate
+description: "StyleMate — armario digital y recomendaciones de conjuntos."
+# The following line prevents the package from being accidentally published to
+# pub.dev using `flutter pub publish`. This is preferred for private packages.
+publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+
+# The following defines the version and build number you are going to publish to
+# pub. For more information, see: https://dart.dev/tools/pub/pubspec#version
+# The current version of your package is version. This is shown
+# in the pubspec.yaml file and should be reflected in the version
+# in the pubspec.yaml file.
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+# Dependencies specify other packages that your package needs in order to work.
+# The dependencies are listed below.
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+
+  # The following adds the Cupertino Icons font to your application.
+  # Use with the CupertinoIcons class for iOS style icons.
+  cupertino_icons: ^1.0.8
+
+  # StyleMate: SDK oficial de Supabase Auth para registro/sesión (RF-101/103).
+  supabase_flutter: ^2.18.3
+
+  # Cliente HTTP para consumir la API REST con JWT emitido por Supabase (Fase 6).
+  http: ^1.6.0
+  # Compresión y normalización EXIF de fotos propias (RF-204, Fase 4/5).
+  image: ^4.3.0
+  image_picker: ^1.2.4
+  # TASK-041 / RF-202: vista previa real de cámara (CameraController/CameraPreview).
+  # Dependencia gratuita autorizada en F0; sin servicios de pago ni IA externa.
+  camera: ^0.12.2
+  permission_handler: ^13.0.2
+  cached_network_image: ^4.0.7
+  geolocator: ^14.1.2
+  # TASK-067: dirección de la API configurable y persistida en el dispositivo.
+  shared_preferences: ^2.5.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  # The "flutter_lints" package below contains a set of recommended lints to
+  # encourage good coding practices.
+  flutter_lints: ^6.0.0
+
+# For information on the generic Dart part of this file, see the
+# following page: https://dart.dev/tools/pub/pubspec
+
+# The following section is specific to Flutter packages.
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
+
+# An image asset can refer to one or more resolution-specific "variants", see
+# https://flutter.dev/to/resolution-aware-images
+
+# For details regarding adding assets from package dependencies, see
+# https://flutter.dev/to/asset-from-package

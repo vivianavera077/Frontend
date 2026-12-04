@@ -1,0 +1,195 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:stylemate/core/theme/stylemate_theme.dart';
+import 'package:stylemate/features/auth/widgets/auth_button.dart';
+import 'package:stylemate/features/wardrobe/data/garment_service.dart';
+import 'package:stylemate/features/wardrobe/models/garment.dart';
+import 'package:stylemate/features/wardrobe/models/garment_form_state.dart';
+import 'package:stylemate/features/wardrobe/view_models/register_view_model.dart';
+import 'package:stylemate/features/wardrobe/views/register_screen.dart';
+
+const PreparedPhoto photo = PreparedPhoto(
+  localPath: '/tmp/foto.jpg',
+  storagePath: 'uid-1/foto.jpg',
+  signedUrl: 'https://ejemplo.invalid/foto.jpg',
+);
+
+class _TestService extends GarmentService {
+  _TestService({this.failTimes = 0});
+
+  int failTimes;
+  int insertCalls = 0;
+
+  @override
+  Future<List<Garment>> listMine(String uid) async => const <Garment>[];
+
+  @override
+  Future<PreparedPhoto> storePhoto({
+    required String uid,
+    required String localPath,
+    required String extension,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<Garment> insertGarment({
+    required String uid,
+    required String photoPath,
+    required String categoria,
+    String? color,
+    String? estilo,
+    String? marca,
+    bool esFavorita = false,
+    String? nombreEtiqueta,
+    String? subcategoria,
+    String? clima,
+    List<String>? ocasiones,
+    String? colorId,
+  }) async {
+    insertCalls++;
+    if (failTimes > 0) {
+      failTimes--;
+      throw Exception('network');
+    }
+    return Garment.fromMap(<String, dynamic>{
+      'id': 'g-1',
+      'photo_path': photoPath,
+      'categoria': categoria,
+      'es_favorita': esFavorita,
+      'created_at': '2026-11-21T10:00:00Z',
+    });
+  }
+}
+
+Future<void> pumpScreen(WidgetTester tester, RegisterViewModel vm) async {
+  // P14B añade metadatos y la tarjeta de color: el formulario es más alto.
+  tester.view.physicalSize = const Size(1200, 4200);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(() {
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+    vm.dispose();
+  });
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: StyleMateTheme.light(),
+      home: RegisterScreen(viewModel: vm),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> chooseCategory(WidgetTester tester, String label) async {
+  await tester.tap(find.text(label));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  group('P14 — Registrar prenda', () {
+    testWidgets('muestra catálogo cerrado, avisos y subcategoría condicional', (
+      tester,
+    ) async {
+      final vm = RegisterViewModel(
+        garmentService: _TestService(),
+        uid: 'uid-1',
+        photo: photo,
+      );
+      await pumpScreen(tester, vm);
+
+      expect(
+        find.byKey(const ValueKey<String>('register-categoria')),
+        findsOneWidget,
+      );
+      // Corrección visual P14B: el aviso redundante ya no se muestra.
+      expect(find.text(WardrobeMessages.manualCategoryNotice), findsNothing);
+      expect(
+        find.byKey(const ValueKey<String>('register-subcategoria')),
+        findsNothing,
+      );
+
+      // Catálogo cerrado: las 9 etiquetas se muestran agrupadas en chips.
+      expect(GarmentFormState.categorias, hasLength(9));
+      expect(find.text('Blusas y tops'), findsOneWidget);
+      expect(find.text('Accesorios'), findsOneWidget);
+      await chooseCategory(tester, 'Calzado');
+
+      expect(
+        find.byKey(const ValueKey<String>('register-subcategoria')),
+        findsOneWidget,
+      );
+      expect(GarmentFormState.subcategoriasCalzado, hasLength(6));
+      expect(find.text('Tenis'), findsOneWidget);
+      expect(find.text('Mocasines'), findsOneWidget);
+    });
+
+    testWidgets('categoría vacía impide guardar y muestra error', (
+      tester,
+    ) async {
+      final service = _TestService();
+      final vm = RegisterViewModel(
+        garmentService: service,
+        uid: 'uid-1',
+        photo: photo,
+      );
+      await pumpScreen(tester, vm);
+
+      await tester.tap(find.byKey(const ValueKey<String>('register-guardar')));
+      await tester.pumpAndSettle();
+
+      expect(service.insertCalls, 0);
+      expect(
+        find.byKey(const ValueKey<String>('register-error')),
+        findsOneWidget,
+      );
+      expect(find.text(WardrobeMessages.categoryRequired), findsOneWidget);
+    });
+
+    testWidgets('guardar con categoría muestra éxito y vincula la foto', (
+      tester,
+    ) async {
+      final service = _TestService();
+      final vm = RegisterViewModel(
+        garmentService: service,
+        uid: 'uid-1',
+        photo: photo,
+      );
+      await pumpScreen(tester, vm);
+
+      await chooseCategory(tester, 'Blusas y tops');
+      await tester.tap(find.byKey(const ValueKey<String>('register-guardar')));
+      await tester.pumpAndSettle();
+
+      expect(service.insertCalls, 1);
+      expect(vm.status, RegisterState.exito);
+      expect(find.text('Prenda registrada'), findsOneWidget);
+      expect(find.text(WardrobeMessages.registerSuccess), findsOneWidget);
+      expect(find.text('Guardar'), findsNothing);
+    });
+
+    testWidgets('fallo de inserción ofrece reintentar sin duplicar', (
+      tester,
+    ) async {
+      final service = _TestService(failTimes: 1);
+      final vm = RegisterViewModel(
+        garmentService: service,
+        uid: 'uid-1',
+        photo: photo,
+      );
+      await pumpScreen(tester, vm);
+
+      await chooseCategory(tester, 'Vestidos');
+      await tester.tap(find.byKey(const ValueKey<String>('register-guardar')));
+      await tester.pumpAndSettle();
+      expect(vm.status, RegisterState.error);
+      expect(
+        find.byKey(const ValueKey<String>('register-error')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.widgetWithText(StyleMateButton, 'Reintentar'));
+      await tester.pumpAndSettle();
+
+      expect(vm.status, RegisterState.exito);
+      expect(service.insertCalls, 2);
+    });
+  });
+}
