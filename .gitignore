@@ -46,3 +46,10 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Artefactos temporales de análisis y pruebas (no forman parte de la app)
+/analyze_*.txt
+/test_*.txt
+/flutter_*.png
+/flutter
+/test/features/wardrobe/views/_diag_overflow_test.dart
