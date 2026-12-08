@@ -34,9 +34,11 @@ class StyleMateColors {
   static const Color cardBorder = Color(0xFFF4E8FF);
   static const Color scrim = Color(0x9942216B);
 
-  // Acciones.
-  static const Color actionPrimary = smDeepPurple;
-  static const Color onActionPrimary = smWhite;
+  // Acciones. TASK-106: el morado tierno del FAB (0xFFB39DDB) es el color
+  // principal de todos los botones; el texto va en morado profundo por
+  // contraste. Los chips de catálogo usan el tono secundario (lavanda suave).
+  static const Color actionPrimary = Color(0xFFB39DDB);
+  static const Color onActionPrimary = smDeepPurple;
   static const Color actionSecondary = smWhite;
   static const Color onActionSecondary = smDeepPurple;
   static const Color actionSecondaryBorder = smPrimary;

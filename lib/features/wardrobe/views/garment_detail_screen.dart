@@ -3,32 +3,31 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' as flutter show Icons;
 import 'package:material_ui/material_ui.dart';
-// Ancho máximo lo proporciona StyleMateScreen.
 import 'package:stylemate/core/theme/stylemate_theme.dart';
-import 'package:stylemate/core/widgets/stylemate_screen.dart';
 import 'package:stylemate/core/widgets/stylemate_app_bar.dart';
+import 'package:stylemate/core/widgets/stylemate_button.dart';
 import 'package:stylemate/core/widgets/stylemate_photo.dart';
-import 'package:stylemate/features/auth/widgets/auth_button.dart';
+import 'package:stylemate/core/widgets/stylemate_screen.dart';
+import 'package:stylemate/features/assistant/views/assistant_chat_sheet.dart';
 import 'package:stylemate/features/auth/widgets/auth_card.dart';
-import 'package:stylemate/features/auth/widgets/auth_header.dart';
 import 'package:stylemate/features/outfit/outfit_routes.dart';
 import 'package:stylemate/features/profile/models/profile_preferences.dart';
 import 'package:stylemate/features/wardrobe/data/garment_service.dart';
-import 'package:stylemate/features/wardrobe/models/disponibilidad.dart';
 import 'package:stylemate/features/wardrobe/models/garment.dart';
 import 'package:stylemate/features/wardrobe/models/garment_form_state.dart';
 import 'package:stylemate/features/wardrobe/models/subcategoria_catalog.dart';
-import 'package:stylemate/features/wardrobe/views/deactivate_confirmation_dialog.dart';
-import 'package:stylemate/features/wardrobe/views/disponibilidad_selector.dart';
+import 'package:stylemate/features/wardrobe/view_models/wardrobe_view_model.dart';
 import 'package:stylemate/features/wardrobe/views/favorite_button.dart';
+import 'package:stylemate/features/wardrobe/widgets/garment_color_view.dart';
 import 'package:stylemate/features/wardrobe/wardrobe_routes.dart';
 
 /// P15 — Ficha de una prenda propia (RF-207/208/209 + RF-210/211/212).
 ///
-/// Recibe un [Garment] ya recuperado por `listMine` con `Garment.columns`: la
-/// consulta usa RLS de la usuaria, por lo que aquí no se consulta ni se muestra
-/// ninguna prenda ajena. Añade las entradas a P16 y P17 y el corazón de
-/// favorita; ver el detalle sigue sin significar haber usado la prenda.
+/// TASK-125: metadatos mínimos (categoría, estampado si existe, color y
+/// favorita). «Generar» abre el asistente con esta prenda como ancla y «Editar»
+/// entra solo a cambiar la foto. Disponibilidad y baja siguen en el menú de la
+/// tarjeta del armario, sin cambios.
+
 class GarmentDetailScreen extends StatefulWidget {
   const GarmentDetailScreen({
     super.key,
@@ -40,8 +39,8 @@ class GarmentDetailScreen extends StatefulWidget {
 
   final Garment garment;
 
-  /// Servicio y UID de sesión necesarios para favorita/baja. Si no se inyectan
-  /// (tests de solo lectura), la ficha conserva el corazón estático original.
+  /// Servicio y UID de sesión necesarios para el corazón de favorita. Si no se
+  /// inyectan (tests de solo lectura), se conserva la fila estática original.
   final GarmentService? garmentService;
   final String uid;
 
@@ -64,38 +63,44 @@ class _GarmentDetailScreenState extends State<GarmentDetailScreen> {
 
   void _close() => Navigator.of(context).pop<bool>(true);
 
-  /// RF-317/318: el botón siempre está disponible. Si la prenda no está
-  /// activa y disponible, el asistente muestra el aviso; nunca se cambia su
-  /// estado ni se genera un outfit que la omita.
-  void _combinar() {
+  /// RF-317/318: el botón siempre está disponible. Abre el asistente con esta
+  /// prenda como ancla; si la prenda no está activa y disponible, el asistente
+  /// muestra el aviso. Nunca se cambia su estado ni se genera un outfit que la
+  /// omita.
+  Future<void> _combinar() async {
     final accion = widget.onCombinar;
     if (accion != null) {
       accion();
       return;
     }
-    Navigator.of(context).pushNamed(OutfitRoutes.generar, arguments: _garment);
+    final service = widget.garmentService;
+    if (service == null) {
+      // Ficha de solo lectura (pruebas): se conserva la ruta P18 existente.
+      Navigator.of(context)
+          .pushNamed(OutfitRoutes.generar, arguments: _garment);
+      return;
+    }
+    final armario = WardrobeViewModel(garmentService: service, uid: widget.uid);
+    try {
+      await armario.load();
+      if (!mounted) {
+        return;
+      }
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (_) => AssistantChatSheet(wardrobe: armario, ancla: _garment),
+      );
+    } finally {
+      armario.dispose();
+    }
   }
 
   Future<void> _edit() async {
     final changed = await Navigator.of(context)
         .pushNamed<bool>(WardrobeRoutes.edit, arguments: _garment);
     if (changed == true && mounted) {
-      _close();
-    }
-  }
-
-  Future<void> _deactivate() async {
-    final service = widget.garmentService;
-    if (service == null) {
-      return;
-    }
-    final confirmed = await DeactivateConfirmationDialog.show(
-      context,
-      garmentService: service,
-      uid: widget.uid,
-      garment: _garment,
-    );
-    if (confirmed == true && mounted) {
       _close();
     }
   }
@@ -129,115 +134,135 @@ class _GarmentDetailScreenState extends State<GarmentDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          const StyleMateHeader(
-            kicker: 'Tu guardarropa',
-            title: 'Detalle de la prenda',
-            subtitle: 'Solo tú puedes ver estos datos.',
-            centerTitle: false,
+          Text(
+            _tipoPrenda(),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w600,
+              color: StyleMateTheme.contrast,
+            ),
           ),
+          const SizedBox(height: 12),
           _buildPhoto(),
-          const SizedBox(height: 16),
+          const SizedBox(height: 20),
           AuthCard(
             key: const ValueKey<String>('garment-detail-metadata'),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _row('Nombre o etiqueta', _garment.nombreEtiqueta),
-                _row(
-                  'Categoría',
-                  _catalogLabel(
-                    _garment.categoria,
-                    GarmentFormState.categoriaEtiquetas,
-                  ),
-                  key: 'categoria',
-                ),
-                _row(
-                  _garment.patron != null ? 'Estampado' : 'Subcategoría',
-                  SubcategoriaCatalog.etiqueta(_garment.subcategoria).isEmpty
-                      ? _garment.subcategoria
-                      : SubcategoriaCatalog.etiqueta(_garment.subcategoria),
-                  key: 'subcategoria',
-                ),
-                _row(
-                  'Estilo',
-                  _garment.estilosIds.isEmpty
-                      ? _catalogLabel(
-                          _garment.estilo,
-                          ProfilePreferenceCatalog.estiloLabels,
-                        )
-                      : _garment.estilosIds
-                            .map(
-                              (id) =>
-                                  ProfilePreferenceCatalog.estiloLabels[id] ??
-                                  id,
-                            )
-                            .join(', '),
-                  key: 'estilo',
-                ),
-                _row('Clima apto', _garment.clima),
-                _row('Ocasiones', _list(_garment.ocasiones)),
+                _row('Categoría', _categoriaEtiqueta(), key: 'categoria'),
+                if (_garment.patron != null)
+                  _row('Estampado', _estampadoEtiqueta(), key: 'estampado'),
                 _colorRow(),
-                _row('Marca', _garment.marca),
-                _disponibilidadRow(),
                 _favoriteRow(),
               ],
             ),
           ),
-          const SizedBox(height: 16),
-          const Text(
-            'Ver el detalle no significa haber usado la prenda.',
-            style: TextStyle(fontSize: 12, color: StyleMateTheme.muted),
+          const SizedBox(height: 40),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: StyleMateButton(
+                  key: const ValueKey<String>('garment-combinar'),
+                  label: 'Generar',
+                  hideLabel: true,
+                  icon: flutter.Icons.smart_toy_outlined,
+                  minimumSize: const Size(0, 48),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 8,
+                  ),
+                  semanticLabel: 'Generar outfit con esta prenda como ancla',
+                  tooltip: 'Generar',
+                  onPressed: _combinar,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: StyleMateButton(
+                  key: const ValueKey<String>('garment-edit'),
+                  label: 'Editar',
+                  hideLabel: true,
+                  icon: flutter.Icons.edit_outlined,
+                  minimumSize: const Size(0, 48),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 8,
+                  ),
+                  semanticLabel: 'Editar prenda',
+                  tooltip: 'Editar',
+                  onPressed: _edit,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: StyleMateButton(
+                  key: const ValueKey<String>('garment-volver'),
+                  label: 'Armario',
+                  hideLabel: true,
+                  icon: flutter.Icons.checkroom,
+                  minimumSize: const Size(0, 48),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 8,
+                  ),
+                  semanticLabel: 'Volver al armario',
+                  tooltip: 'Volver al armario',
+                  onPressed: _close,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
-          StyleMateButton(
-            key: const ValueKey<String>('garment-combinar'),
-            label: '¿Con qué puedo combinar esta prenda?',
-            onPressed: _combinar,
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Será tu prenda principal en todas las propuestas. Solo se continúa si está disponible.',
-            style: TextStyle(fontSize: 12, color: StyleMateTheme.muted),
-          ),
-          const SizedBox(height: 10),
-          StyleMateButton(
-            key: const ValueKey<String>('garment-edit'),
-            label: 'Editar prenda',
-            onPressed: _edit,
-          ),
-          const SizedBox(height: 10),
-          StyleMateButton(
-            key: const ValueKey<String>('garment-deactivate'),
-            label: 'Dar de baja',
-            onPressed: _deactivate,
-          ),
-          const SizedBox(height: 10),
-          StyleMateButton(label: 'Volver al armario', onPressed: _close),
         ],
       ),
     );
+  }
+
+  /// Tipo de prenda legible (p. ej. «Pantalón») centrado sobre la foto.
+  String _tipoPrenda() {
+    final categoria = _catalogLabel(
+      _garment.categoria,
+      GarmentFormState.categoriaEtiquetas,
+    );
+    return categoria?.isNotEmpty ?? false ? categoria! : 'Prenda';
+  }
+
+  /// Etiqueta legible de la categoría para la fila de metadatos.
+  String _categoriaEtiqueta() =>
+      _catalogLabel(_garment.categoria, GarmentFormState.categoriaEtiquetas) ??
+      (_garment.categoria.trim().isEmpty ? 'Sin dato' : _garment.categoria);
+
+  /// Estampado solo cuando la prenda lo tiene; nunca se inventa.
+  String _estampadoEtiqueta() {
+    final patron = _garment.patron;
+    if (patron == null || patron.trim().isEmpty) {
+      return 'Sin dato';
+    }
+    final etiqueta = SubcategoriaCatalog.etiqueta(patron);
+    return etiqueta.isEmpty ? patron : etiqueta;
   }
 
   Widget _buildPhoto() {
     return Semantics(
       container: true,
       label: 'Foto privada de la prenda',
-      child: AuthCard(
+      child: Center(
         child: SizedBox(
-          height: 260,
+          width: 200,
+          height: 170,
           child: StyleMatePhoto(
             imageUrl: _garment.photoUrl,
-            semanticLabel: 'Foto propia de ${_garment.nombreEtiqueta}',
-            cacheWidth: 768,
+            semanticLabel: 'Foto privada de la prenda',
             fit: BoxFit.contain,
+            cacheWidth: 512,
+            borderRadius: StyleMateTheme.radiusXL16,
+            backgroundColor: Colors.white,
           ),
         ),
       ),
     );
   }
-
-  static String _list(List<String> values) =>
-      values.isEmpty ? 'Sin dato' : values.join(', ');
 
   /// Muestra la etiqueta legible del catálogo; conserva el texto libre de
   /// filas anteriores cuando el valor no pertenece a ningún catálogo.
@@ -261,100 +286,73 @@ class _GarmentDetailScreenState extends State<GarmentDetailScreen> {
     );
   }
 
-  Widget _rowContent(String label, String text) => Column(
+  Widget _rowContent(String label, String text) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
-        label,
+        '$label: ',
         style: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: StyleMateTheme.muted,
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: StyleMateTheme.contrast,
         ),
       ),
-      const SizedBox(height: 2),
-      Text(
-        text,
-        style: const TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
-          color: StyleMateTheme.contrast,
+      Expanded(
+        child: Text(
+          text,
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w400,
+            color: StyleMateTheme.muted,
+          ),
         ),
       ),
     ],
   );
 
-  /// RF-217: fila de disponibilidad. Sin servicio inyectado (tests de solo
-  /// lectura) se conserva como dato de solo lectura, igual que el corazón.
-  Widget _disponibilidadRow() {
+  /// RF-212: «Favorita:» + corazón solo. El estado se entiende por el relleno
+  /// del corazón (blanco = no favorita), sin texto adicional.
+  Widget _favoriteRow() {
     final service = widget.garmentService;
+    const etiqueta = Text(
+      'Favorita: ',
+      style: TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
+        color: StyleMateTheme.contrast,
+      ),
+    );
     if (service == null) {
-      return _row(
-        'Disponibilidad',
-        Disponibilidad.etiqueta(_garment.disponibilidad),
-        key: 'disponibilidad',
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            etiqueta,
+            Icon(
+              _garment.esFavorita
+                  ? flutter.Icons.favorite
+                  : flutter.Icons.favorite_border,
+              size: 24,
+              color: _garment.esFavorita
+                  ? StyleMateTheme.accent
+                  : StyleMateTheme.contrast,
+            ),
+          ],
+        ),
       );
     }
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: KeyedSubtree(
-        key: const ValueKey<String>('garment-detail-disponibilidad'),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Disponibilidad',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: StyleMateTheme.muted,
-              ),
-            ),
-            const SizedBox(height: 6),
-            DisponibilidadSelector(
-              garmentService: service,
-              uid: widget.uid,
-              garment: _garment,
-              onUpdated: (updated) {
-                if (mounted) {
-                  setState(() => _garment = updated);
-                }
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// RF-212: el corazón permanece en la fila «Favorita». Sin servicio inyectado
-  /// se conserva la fila de solo lectura de las pruebas originales.
-  Widget _favoriteRow() {
-    final service = widget.garmentService;
-    if (service == null) {
-      return _row('Favorita', _garment.esFavorita ? 'Sí' : 'No');
-    }
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: KeyedSubtree(
         key: const ValueKey<String>('garment-detail-favorite'),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
           children: [
-            const Text(
-              'Favorita',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: StyleMateTheme.muted,
-              ),
-            ),
-            const SizedBox(height: 6),
+            etiqueta,
             FavoriteButton(
               garmentService: service,
               uid: widget.uid,
               garment: _garment,
-              showLabel: true,
+              showLabel: false,
               onUpdated: (updated) {
                 if (mounted) {
                   setState(() => _garment = updated);
@@ -370,19 +368,23 @@ class _GarmentDetailScreenState extends State<GarmentDetailScreen> {
   Widget _colorRow() {
     final id = _garment.colorDominante;
     final exact = _garment.color;
+    // El nombre visible nunca incluye el código HEX; si el dato antiguo lo
+    // traía, se descarta aquí y solo se usa para calcular la muestra.
+    final nombre = nombreColorVisible(exact);
     // El nombre exacto escrito por la usuaria prevalece; el ID/slug solo es
     // respaldo de filas antiguas o de la paleta cerrada.
     final String label;
-    if (exact != null && exact.trim().isNotEmpty) {
-      label = exact;
-    } else if (id == null || id.isEmpty) {
-      label = 'Sin dato';
-    } else {
+    if (nombre.isNotEmpty) {
+      label = nombre;
+    } else if (id != null && id.isNotEmpty) {
       label = ProfilePreferenceCatalog.colorLabels[id] ?? id;
+    } else if ((exact ?? '').trim().isNotEmpty) {
+      label = 'Color personalizado';
+    } else {
+      label = 'Sin dato';
     }
-    final swatch = id == null
-        ? null
-        : ProfilePreferenceCatalog.colorSwatches[id];
+    final hayColor = nombre.isNotEmpty || (id != null && id.isNotEmpty);
+    final swatch = hayColor ? muestraColorPrenda(exact, id) : null;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: KeyedSubtree(
@@ -391,16 +393,16 @@ class _GarmentDetailScreenState extends State<GarmentDetailScreen> {
           children: [
             if (swatch != null)
               Container(
-                width: 28,
-                height: 28,
-                margin: const EdgeInsets.only(right: 10),
+                width: 18,
+                height: 18,
+                margin: const EdgeInsets.only(right: 8),
                 decoration: BoxDecoration(
                   color: swatch,
-                  borderRadius: BorderRadius.circular(8),
+                  shape: BoxShape.circle,
                   border: Border.all(color: StyleMateTheme.line),
                 ),
               ),
-            Expanded(child: _rowContent('Color dominante', label)),
+            Expanded(child: _rowContent('Color', label)),
           ],
         ),
       ),

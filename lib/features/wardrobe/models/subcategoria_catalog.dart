@@ -40,6 +40,25 @@ abstract final class SubcategoriaCatalog {
   static const String coletero = 'coletero';
   static const String otroAccesorio = 'otro';
 
+  /// ID de PRESENTACIÓN del grupo de accesorios para el cabello. Desde
+  /// TASK-143 también es el valor general que se guarda cuando la usuaria
+  /// elige «Cabello» sin una pieza histórica previa.
+  static const String grupoCabello = 'cabello';
+
+  /// IDs que representan cabello: el valor general y los históricos.
+  static const List<String> cabello = <String>[
+    grupoCabello,
+    vincha,
+    lazo,
+    mono,
+    pinza,
+    brocheCabello,
+    coletero,
+  ];
+
+  static bool esCabello(String? id) =>
+      id != null && cabello.contains(canonico(id));
+
   static const List<String> patrones = <String>[
     liso,
     rayas,
@@ -73,6 +92,50 @@ abstract final class SubcategoriaCatalog {
     otroAccesorio,
   ];
 
+  /// Grupos VISUALES de accesorios (TASK-126). No sustituyen a [accesorios]:
+  /// solo ordenan su presentación. «Cabello» engloba vincha, lazo, moño,
+  /// pinza, broche y coletero; cada opción conserva su ID y su etiqueta.
+  static const List<GrupoSubcategoriaAccesorio> gruposAccesorios =
+      <GrupoSubcategoriaAccesorio>[
+        GrupoSubcategoriaAccesorio(
+          id: reloj,
+          etiqueta: 'Reloj',
+          opciones: <String>[reloj],
+        ),
+        GrupoSubcategoriaAccesorio(
+          id: cadena,
+          etiqueta: 'Cadena',
+          opciones: <String>[cadena],
+        ),
+        GrupoSubcategoriaAccesorio(
+          id: aretes,
+          etiqueta: 'Aretes',
+          opciones: <String>[aretes],
+        ),
+        GrupoSubcategoriaAccesorio(
+          id: cinturon,
+          etiqueta: 'Cinturón',
+          opciones: <String>[cinturon],
+        ),
+        GrupoSubcategoriaAccesorio(
+          id: grupoCabello,
+          etiqueta: 'Cabello',
+          opciones: <String>[
+            vincha,
+            lazo,
+            mono,
+            pinza,
+            brocheCabello,
+            coletero,
+          ],
+        ),
+        GrupoSubcategoriaAccesorio(
+          id: otroAccesorio,
+          etiqueta: 'Otro',
+          opciones: <String>[otroAccesorio],
+        ),
+      ];
+
   static const List<String> carteras = <String>[cartera];
 
   static const Map<String, String> etiquetas = <String, String>{
@@ -101,7 +164,60 @@ abstract final class SubcategoriaCatalog {
     brocheCabello: 'Broche para cabello',
     coletero: 'Coletero',
     otroAccesorio: 'Otro',
+    grupoCabello: 'Cabello',
   };
+
+  /// Valores admitidos para accesorios: los complementos, los subtipos de
+  /// cabello y el valor general de cabello (TASK-143).
+  static final Set<String> permitidosAccesorios = <String>{
+    ...accesorios,
+    ...cabello,
+  };
+
+  /// Separa un valor guardado en IDs canónicos sin repetidos.
+  ///
+  /// TASK-143: accesorios guarda varios IDs separados por coma en la misma
+  /// columna; los valores antiguos de un solo ID se leen igual.
+  static List<String> separar(String? valor) {
+    if (valor == null || valor.trim().isEmpty) {
+      return const <String>[];
+    }
+    final vistos = <String>{};
+    final ids = <String>[];
+    for (final parte in valor.split(RegExp(r'[,;]+'))) {
+      final id = canonico(parte);
+      if (id.isEmpty || !vistos.add(id)) {
+        continue;
+      }
+      ids.add(id);
+    }
+    return ids;
+  }
+
+  /// Une IDs en el formato persistido (coma), conservando su orden y sin
+  /// duplicados.
+  static String unir(Iterable<String> ids) {
+    final vistos = <String>{};
+    final resultado = <String>[];
+    for (final id in ids) {
+      final canon = canonico(id);
+      if (canon.isEmpty || !vistos.add(canon)) {
+        continue;
+      }
+      resultado.add(canon);
+    }
+    return resultado.join(',');
+  }
+
+  /// Etiquetas legibles de un valor simple o múltiple, sin exponer IDs
+  /// técnicos ni códigos.
+  static String etiquetaMultiple(String? valor) {
+    final ids = separar(valor);
+    if (ids.isEmpty) {
+      return '';
+    }
+    return ids.map(etiqueta).join(' · ');
+  }
 
   /// Alias de solo lectura: normalizan texto histórico al ID canónico sin
   /// reescribir la fila ni crear valores nuevos.
@@ -175,6 +291,24 @@ abstract final class SubcategoriaCatalog {
   static bool esSubtipoAccesorio(String? id) =>
       id != null && accesorios.contains(canonico(id));
 
+  /// Etiqueta del grupo VISIBLE de un accesorio (TASK-126): Reloj, Cadena,
+  /// Aretes, Cinturón, Cabello u Otro. Los IDs históricos no agrupados
+  /// (p. ej. `pulsera`) conservan su propia etiqueta y los vacíos/desconocidos
+  /// caen en el texto del ID o «Otro». Nunca cambia el ID guardado.
+  static String grupoAccesorioDe(String? id) {
+    if (id == null || id.trim().isEmpty) {
+      return 'Otro';
+    }
+    final idCanonico = canonico(id);
+    for (final grupo in gruposAccesorios) {
+      if (grupo.opciones.contains(idCanonico)) {
+        return grupo.etiqueta;
+      }
+    }
+    final propia = etiqueta(idCanonico);
+    return propia.isEmpty ? 'Otro' : propia;
+  }
+
   /// Opciones que se ofrecen para una categoría. Nunca hay dos chips con el
   /// mismo significado: `cartera` vive solo en su categoría.
   static List<String> opcionesPara(String categoria) => switch (categoria) {
@@ -187,4 +321,20 @@ abstract final class SubcategoriaCatalog {
   /// Etiquetas legibles del clima del asistente, sin el duplicado histórico
   /// `lluvia`: `lluvioso` es el ID canónico y el metadato antiguo se conserva.
   static List<GenerationOption> get opcionesClima => GenerationOptions.climas;
+}
+
+/// Agrupación SOLO de presentación para los accesorios (TASK-126).
+///
+/// [id] identifica el grupo en la interfaz y no se guarda en la base de datos;
+/// [opciones] son IDs reales del catálogo que se conservan intactos.
+class GrupoSubcategoriaAccesorio {
+  const GrupoSubcategoriaAccesorio({
+    required this.id,
+    required this.etiqueta,
+    required this.opciones,
+  });
+
+  final String id;
+  final String etiqueta;
+  final List<String> opciones;
 }

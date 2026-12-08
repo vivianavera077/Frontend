@@ -11,6 +11,7 @@ class StyleMateTextField extends StatelessWidget {
     this.errorText,
     this.icon,
     this.optional = false,
+    this.showMarker = true,
     this.helpText,
     this.obscureText = false,
     this.keyboardType,
@@ -28,6 +29,7 @@ class StyleMateTextField extends StatelessWidget {
   final String? errorText;
   final IconData? icon;
   final bool optional;
+  final bool showMarker;
   final String? helpText;
   final bool obscureText;
   final TextInputType? keyboardType;
@@ -46,6 +48,7 @@ class StyleMateTextField extends StatelessWidget {
     errorText: errorText,
     icon: icon,
     optional: optional,
+    showMarker: showMarker,
     helpText: helpText,
     obscureText: obscureText,
     keyboardType: keyboardType,

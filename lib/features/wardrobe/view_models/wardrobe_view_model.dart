@@ -1,8 +1,125 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stylemate/features/wardrobe/data/garment_service.dart';
 import 'package:stylemate/features/wardrobe/models/garment.dart';
 import 'package:stylemate/features/wardrobe/models/garment_form_state.dart';
 import 'package:stylemate/features/wardrobe/models/wardrobe_filter_state.dart';
+
+/// Borrador persistente de una foto ya subida que todavía no es prenda.
+///
+/// TASK-141: sobrevive entre sesiones para poder continuar el registro o
+/// descartarlo de forma efectiva desde Mi armario.
+@immutable
+class PendingPhoto {
+  const PendingPhoto({
+    required this.storagePath,
+    required this.signedUrl,
+    this.localPath = '',
+  });
+
+  final String storagePath;
+  final String signedUrl;
+  final String localPath;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'storagePath': storagePath,
+    'signedUrl': signedUrl,
+    'localPath': localPath,
+  };
+
+  static PendingPhoto? fromJson(Object? json) {
+    if (json is! Map) {
+      return null;
+    }
+    final storagePath = (json['storagePath'] as String? ?? '').trim();
+    if (storagePath.isEmpty) {
+      return null;
+    }
+    return PendingPhoto(
+      storagePath: storagePath,
+      signedUrl: json['signedUrl'] as String? ?? '',
+      localPath: json['localPath'] as String? ?? '',
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is PendingPhoto &&
+      other.storagePath == storagePath &&
+      other.signedUrl == signedUrl &&
+      other.localPath == localPath;
+
+  @override
+  int get hashCode => Object.hash(storagePath, signedUrl, localPath);
+}
+
+/// Persistencia local de los borradores de foto pendientes.
+///
+/// Sigue el patrón de `ProfileCache`: si el almacenamiento local no está
+/// disponible degrada sin romper la app; [remove] informa si el descarte
+/// quedó realmente persistido.
+class PendingPhotoStore {
+  const PendingPhotoStore();
+
+  static const String clave = 'stylemate.fotos_pendientes.v1';
+
+  Future<List<PendingPhoto>> load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final crudo = prefs.getString(clave);
+      if (crudo == null || crudo.isEmpty) {
+        return const <PendingPhoto>[];
+      }
+      final lista = jsonDecode(crudo);
+      if (lista is! List) {
+        return const <PendingPhoto>[];
+      }
+      final fotos = <PendingPhoto>[];
+      for (final item in lista) {
+        final foto = PendingPhoto.fromJson(item);
+        if (foto != null) {
+          fotos.add(foto);
+        }
+      }
+      return fotos;
+    } catch (_) {
+      return const <PendingPhoto>[];
+    }
+  }
+
+  Future<bool> save(List<PendingPhoto> fotos) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return await prefs.setString(
+        clave,
+        jsonEncode(<Object?>[for (final foto in fotos) foto.toJson()]),
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> add(PendingPhoto foto) async {
+    final fotos = await load();
+    return save(<PendingPhoto>[
+      for (final existente in fotos)
+        if (existente.storagePath != foto.storagePath) existente,
+      foto,
+    ]);
+  }
+
+  /// Quita el borrador de la lista persistida. `true` si el descarte quedó
+  /// guardado y no reaparecerá al reabrir la app.
+  Future<bool> remove(String storagePath) async {
+    final fotos = await load();
+    return save(<PendingPhoto>[
+      for (final foto in fotos)
+        if (foto.storagePath != storagePath) foto,
+    ]);
+  }
+}
 
 /// Estados del armario (P11, RF-201): carga, listo, vacío y error con reintento.
 enum WardrobeStatus { loading, ready, empty, error }

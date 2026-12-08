@@ -1,14 +1,15 @@
-// `flutter.Icons` evita el glifo incorrecto de `material_ui` (TASK-009).
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' as flutter show Icons;
 // Las fotos usan el componente core y URLs firmadas ya autorizadas.
 import 'package:material_ui/material_ui.dart';
 import 'package:stylemate/core/constants/stylemate_constants.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
+import 'package:stylemate/core/widgets/stylemate_availability_badge.dart';
 import 'package:stylemate/core/widgets/stylemate_card.dart';
 import 'package:stylemate/core/widgets/stylemate_catalog_chip.dart';
 import 'package:stylemate/core/widgets/stylemate_overlays.dart';
 import 'package:stylemate/core/widgets/stylemate_photo.dart';
+import 'package:stylemate/core/widgets/stylemate_toggle_row.dart';
 import 'package:stylemate/features/auth/widgets/auth_button.dart';
 import 'package:stylemate/features/auth/widgets/auth_card.dart';
 import 'package:stylemate/features/wardrobe/makeup/models/makeup_product.dart';
@@ -122,6 +123,13 @@ class _MakeupInventorySectionState extends State<MakeupInventorySection> {
                   color: StyleMateTheme.muted,
                   height: 1.4,
                 ),
+              ),
+              const SizedBox(height: 12),
+              StyleMateToggleRow(
+                titulo: 'Mostrar solo productos activos',
+                valor: widget.viewModel.soloActivos,
+                onChanged: widget.viewModel.setSoloActivos,
+                ayuda: 'Los de baja siguen guardados y su foto se conserva.',
               ),
               const SizedBox(height: 12),
               StyleMateButton(
@@ -245,23 +253,6 @@ class _MakeupInventorySectionState extends State<MakeupInventorySection> {
           ),
         ),
         const SizedBox(height: 8),
-        SizedBox(
-          height: 48,
-          child: Semantics(
-            label: 'Mostrar solo productos activos',
-            child: FilterChip(
-              key: const ValueKey<String>('makeup-solo-activos'),
-              label: const Text('Solo activos'),
-              selected: vm.soloActivos,
-              onSelected: vm.setSoloActivos,
-              showCheckmark: true,
-              checkmarkColor: StyleMateTheme.primary,
-              selectedColor: StyleMateTheme.secondary,
-              side: const BorderSide(color: StyleMateTheme.primary),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
         if (vm.productos.isEmpty)
           const AuthCard(
             child: Text(
@@ -339,26 +330,16 @@ class _MakeupInventorySectionState extends State<MakeupInventorySection> {
                       ),
                     ),
                   const SizedBox(height: 4),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: StyleMateTheme.disabledBackground,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      producto.activa
-                          ? producto.disponibilidadEtiqueta
-                          : 'De baja',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: StyleMateTheme.primaryDark,
-                      ),
-                    ),
+                  StyleMateAvailabilityBadge(
+                    disponibilidad: producto.disponibilidadEtiqueta,
+                    label: producto.activa
+                        ? producto.disponibilidadEtiqueta
+                        : 'De baja',
+                    icon: producto.activa
+                        ? Icons.check_circle_outline
+                        : Icons.archive_outlined,
                   ),
+                  const SizedBox(height: 4),
                   if (!producto.activa)
                     const Padding(
                       padding: EdgeInsets.only(top: 4),
@@ -404,39 +385,6 @@ class _MakeupInventorySectionState extends State<MakeupInventorySection> {
                         ),
                       ),
                     ],
-                  ),
-                  SizedBox(
-                    height: 48,
-                    child: Semantics(
-                      label: 'Disponibilidad de ${producto.nombre}',
-                      // AuthCard pinta un DecoratedBox: el ListTile necesita
-                      // su propio Material para que el ripple no se oculte.
-                      child: Material(
-                        color: Colors.transparent,
-                        child: SwitchListTile(
-                          key: ValueKey<String>(
-                            'makeup-disponibilidad-${producto.id}',
-                          ),
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text(
-                            'Disponible',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: StyleMateTheme.contrast,
-                            ),
-                          ),
-                          value: producto.estaDisponible,
-                          activeThumbColor: StyleMateTheme.primary,
-                          onChanged: vm.guardando || !producto.activa
-                              ? null
-                              : (valor) => vm.cambiarDisponibilidad(
-                                  producto,
-                                  disponible: valor,
-                                ),
-                        ),
-                      ),
-                    ),
                   ),
                 ],
               ),

@@ -29,7 +29,6 @@ void main() {
           theme: StyleMateTheme.light(),
           home: PrivateShell(
             wardrobe: const Text('armario'),
-            outfits: const Text('outfits'),
             history: HistoryTab(
               viewModel: historial,
               estadisticasViewModel: stats,
@@ -45,7 +44,6 @@ void main() {
       );
       expect(destinos.map((destino) => destino.label).toList(), <String>[
         'Armario',
-        'Outfits',
         'Historial',
         'Perfil',
       ]);
@@ -65,7 +63,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('historial-estadisticas')));
       await tester.pumpAndSettle();
       expect(find.byType(EstadisticasTab), findsOneWidget);
-      expect(find.text('Tu armario hoy'), findsOneWidget);
+      expect(find.text('Tu armario actual'), findsOneWidget);
       expect(find.text('12'), findsWidgets);
 
       // El estado de cada segmento se conserva al salir y volver, sin rutas nuevas.
@@ -75,7 +73,7 @@ void main() {
       await tester.tap(find.text('Historial'));
       await tester.pumpAndSettle();
       expect(find.byType(EstadisticasTab), findsOneWidget);
-      expect(find.text('Tu armario hoy'), findsOneWidget);
+      expect(find.text('Tu armario actual'), findsOneWidget);
       expect(tester.takeException(), isNull);
       historial.dispose();
       stats.dispose();

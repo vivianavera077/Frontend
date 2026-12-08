@@ -7,11 +7,12 @@ import 'package:flutter/material.dart' as flutter show Icons;
 import 'package:material_ui/material_ui.dart';
 import 'package:stylemate/core/constants/stylemate_constants.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
-import 'package:stylemate/core/widgets/stylemate_catalog_chip.dart';
+import 'package:stylemate/core/widgets/stylemate_button.dart';
+import 'package:stylemate/core/widgets/stylemate_card.dart';
+import 'package:stylemate/core/widgets/stylemate_header.dart';
+import 'package:stylemate/core/widgets/stylemate_option_group.dart';
 import 'package:stylemate/core/widgets/stylemate_photo.dart';
-import 'package:stylemate/features/auth/widgets/auth_button.dart';
-import 'package:stylemate/features/auth/widgets/auth_card.dart';
-import 'package:stylemate/features/auth/widgets/auth_header.dart';
+import 'package:stylemate/core/widgets/stylemate_screen.dart';
 import 'package:stylemate/features/wardrobe/data/photo_picker.dart';
 import 'package:stylemate/features/wardrobe/makeup/data/makeup_product_service.dart';
 import 'package:stylemate/features/wardrobe/makeup/models/makeup_form_data.dart';
@@ -24,6 +25,8 @@ import 'package:stylemate/features/wardrobe/views/crop_screen.dart';
 /// El color se elige visualmente o se resuelve por un nombre conocido. No hay
 /// reconocimiento facial, cámara de selfie, visión por foto ni inferencia de
 /// categoría. La foto del producto sigue siendo privada y separada del color.
+/// No se exige código hexadecimal manual: un nombre conocido genera la muestra
+/// y un color desconocido puede quedar sin resolver.
 class MakeupProductFormScreen extends StatefulWidget {
   const MakeupProductFormScreen({
     super.key,
@@ -354,12 +357,8 @@ class _MakeupProductFormScreenState extends State<MakeupProductFormScreen> {
             ),
             SizedBox(
               height: 48,
-              child: FilledButton(
+              child: TextButton(
                 key: const ValueKey<String>('color-tono-confirmar'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: StyleMateTheme.primary,
-                  foregroundColor: StyleMateTheme.contrast,
-                ),
                 onPressed: () {
                   final nombreFinal = nombreController.text.trim().isEmpty
                       ? 'Tono personalizado'
@@ -453,334 +452,307 @@ class _MakeupProductFormScreenState extends State<MakeupProductFormScreen> {
   @override
   Widget build(BuildContext context) {
     final esPaletaSombras = _categoria == 'sombras';
-    return Scaffold(
-      backgroundColor: StyleMateTheme.complementary,
-      appBar: AppBar(
-        backgroundColor: StyleMateTheme.complementary,
-        iconTheme: const IconThemeData(color: StyleMateTheme.primary),
-        title: Text(
-          widget.esNuevo ? 'Añadir maquillaje' : 'Editar maquillaje',
-          style: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            color: StyleMateTheme.contrast,
+    return StyleMateScreen(
+      appBar: null,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          StyleMateHeader(
+            kicker: 'Mi maquillaje',
+            title: 'Producto propio',
+            subtitle: 'Solo tú ves esta foto y estos datos.',
           ),
-        ),
-      ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: StyleMateConstants.appMaxWidth.toDouble(),
-            ),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const StyleMateHeader(
-                    kicker: 'Mi maquillaje',
-                    title: 'Producto propio',
-                    subtitle: 'Solo tú ves esta foto y estos datos.',
-                  ),
-                  const SizedBox(height: 16),
-                  _buildFoto(),
-                  const SizedBox(height: 12),
-                  AuthCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Semantics(
-                          label: 'Nombre del producto',
-                          child: TextField(
-                            key: const ValueKey<String>('makeup-nombre'),
-                            controller: _nombre,
-                            maxLength: MakeupProduct.limiteNombre,
-                            decoration: const InputDecoration(
-                              labelText: 'Nombre del producto',
-                              hintText: 'Ej. Labial rojo cereza',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        const Text(
-                          'Categoría',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: StyleMateTheme.contrast,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final categoria in MakeupProduct.categorias)
-                              StyleMateCatalogChip(
-                                value: 'makeup-categoria-$categoria',
-                                label: _etiqueta(categoria),
-                                selected: _categoria == categoria,
-                                onSelected: (_) => setState(() {
-                                  _categoria = categoria;
-                                }),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          esPaletaSombras
-                              ? 'Color del producto (opcional)'
-                              : 'Color del maquillaje (opcional)',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: StyleMateTheme.contrast,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Semantics(
-                          label: 'Nombre del color',
-                          child: TextField(
-                            key: const ValueKey<String>('makeup-color'),
-                            controller: _color,
-                            onChanged: _nombreColorCambiado,
-                            decoration: const InputDecoration(
-                              labelText: 'Nombre del color',
-                              hintText: 'Ej. rojo, rosa, negro o tono cálido',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            if (_colorHex.isNotEmpty)
-                              _MuestraColor(
-                                colorHex: _colorHex,
-                                etiqueta: 'Color seleccionado',
-                              ),
-                            SizedBox(
-                              height: 48,
-                              child: TextButton.icon(
-                                key: const ValueKey<String>(
-                                  'makeup-color-abrir',
-                                ),
-                                onPressed: _elegirColorPrincipal,
-                                icon: const Icon(
-                                  flutter.Icons.palette_outlined,
-                                ),
-                                label: const Text('Abrir paleta'),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (_color.text.trim().isNotEmpty && _colorHex.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.only(top: 4),
-                            child: Text(
-                              'No encontramos ese color. Elige una muestra.',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: StyleMateTheme.contrast,
-                                height: 1.3,
-                              ),
-                            ),
-                          ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Blanco, negro, rosa, rojo, naranja, morado y beige '
-                          'generan su muestra automáticamente. No es necesario '
-                          'escribir código hexadecimal.',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: StyleMateTheme.muted,
-                            height: 1.3,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Semantics(
-                          label: 'Acabado',
-                          child: TextField(
-                            key: const ValueKey<String>('makeup-acabado'),
-                            controller: _acabado,
-                            decoration: const InputDecoration(
-                              labelText: 'Acabado (opcional)',
-                              hintText: 'Ej. Mate, satinado',
-                            ),
-                          ),
-                        ),
-                      ],
+          const SizedBox(height: 16),
+          _buildFoto(),
+          const SizedBox(height: 12),
+          StyleMateCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  label: 'Nombre del producto',
+                  child: TextField(
+                    key: const ValueKey<String>('makeup-nombre'),
+                    controller: _nombre,
+                    maxLength: MakeupProduct.limiteNombre,
+                    decoration: const InputDecoration(
+                      labelText: 'Nombre del producto',
+                      hintText: 'Ej. Labial rojo cereza',
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  AuthCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          esPaletaSombras ? 'Paleta de sombras' : 'Tonos',
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: StyleMateTheme.contrast,
-                          ),
-                        ),
-                        if (esPaletaSombras)
-                          const Padding(
-                            padding: EdgeInsets.only(top: 4),
-                            child: Text(
-                              'No se exige color principal único. Añade cero, '
-                              'uno o varios tonos.',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: StyleMateTheme.muted,
-                                height: 1.3,
-                              ),
-                            ),
-                          ),
-                        const SizedBox(height: 8),
-                        Semantics(
-                          label: 'Nombre de un tono',
-                          child: TextField(
-                            key: const ValueKey<String>('makeup-tono'),
-                            controller: _tono,
-                            decoration: const InputDecoration(
-                              labelText: 'Nombre del tono',
-                              hintText: 'Ej. rosa o tono cálido',
-                            ),
-                            onSubmitted: (_) => _agregarTono(),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            SizedBox(
-                              height: 48,
-                              child: TextButton.icon(
-                                key: const ValueKey<String>(
-                                  'makeup-tono-anadir',
-                                ),
-                                icon: const Icon(flutter.Icons.add),
-                                label: const Text('+ Añadir tono'),
-                                onPressed:
-                                    _tonos.length >= MakeupProduct.maxTonos
-                                    ? null
-                                    : _agregarTono,
-                              ),
-                            ),
-                            SizedBox(
-                              height: 48,
-                              child: TextButton.icon(
-                                key: const ValueKey<String>(
-                                  'makeup-tono-anadir-visual',
-                                ),
-                                icon: const Icon(
-                                  flutter.Icons.palette_outlined,
-                                ),
-                                label: const Text('Elegir muestra'),
-                                onPressed:
-                                    _tonos.length >= MakeupProduct.maxTonos
-                                    ? null
-                                    : _agregarTonoVisual,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${_tonos.length}/${MakeupProduct.maxTonos} tonos',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: StyleMateTheme.muted,
-                          ),
-                        ),
-                        if (_tonos.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.only(top: 8),
-                            child: Text(
-                              'Sin tonos.',
-                              style: TextStyle(fontSize: 12),
-                            ),
-                          ),
-                        const SizedBox(height: 8),
-                        for (var i = 0; i < _tonos.length; i++) _filaTono(i),
-                      ],
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Categoría',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: StyleMateTheme.contrast,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                StyleMateOptionGroup(
+                  titulo: '',
+                  grupo: 'categoria',
+                  opciones: MakeupProduct.categorias
+                      .map((categoria) => StyleMateOption(
+                            id: categoria,
+                            label: _etiqueta(categoria),
+                            semanticLabel: 'Categoría ${_etiqueta(categoria)}',
+                          ))
+                      .toList(growable: false),
+                  seleccion: _categoria,
+                  onSeleccionar: (valor) =>
+                      setState(() => _categoria = valor),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  esPaletaSombras
+                      ? 'Color del producto (opcional)'
+                      : 'Color del maquillaje (opcional)',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: StyleMateTheme.contrast,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Semantics(
+                  label: 'Nombre del color',
+                  child: TextField(
+                    key: const ValueKey<String>('makeup-color'),
+                    controller: _color,
+                    onChanged: _nombreColorCambiado,
+                    decoration: const InputDecoration(
+                      labelText: 'Nombre del color',
+                      hintText: 'Ej. rojo, rosa, negro o tono cálido',
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  AuthCard(
-                    child: SizedBox(
-                      height: 56,
-                      child: Semantics(
-                        label: 'Producto disponible',
-                        child: Material(
-                          color: Colors.transparent,
-                          child: SwitchListTile(
-                            key: const ValueKey<String>('makeup-disponible'),
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            title: const Text(
-                              'Disponible para sugerencias',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: StyleMateTheme.contrast,
-                              ),
-                            ),
-                            value: _disponible,
-                            activeThumbColor: StyleMateTheme.primary,
-                            onChanged: (valor) =>
-                                setState(() => _disponible = valor),
-                          ),
-                        ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (_colorHex.isNotEmpty)
+                      _MuestraColor(
+                        colorHex: _colorHex,
+                        etiqueta: 'Color seleccionado',
                       ),
-                    ),
-                  ),
-                  if (_mensaje != null) ...[
-                    const SizedBox(height: 12),
-                    Semantics(
-                      liveRegion: true,
-                      child: AuthCard(
-                        error: true,
-                        child: Text(
-                          _mensaje!,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            color: StyleMateTheme.contrast,
-                            height: 1.4,
-                          ),
-                        ),
+                    SizedBox(
+                      height: 48,
+                      child: StyleMateButton(
+                        key: const ValueKey<String>('makeup-color-abrir'),
+                        label: 'Abrir paleta',
+                        variant: StyleMateButtonType.secondary,
+                        icon: flutter.Icons.palette_outlined,
+                        onPressed: _elegirColorPrincipal,
                       ),
                     ),
                   ],
-                  const SizedBox(height: 16),
-                  StyleMateButton(
-                    key: const ValueKey<String>('makeup-guardar'),
-                    label: widget.esNuevo
-                        ? 'Guardar producto'
-                        : 'Guardar cambios',
-                    onPressed: _guardar,
-                    isLoading: _guardando,
-                    enabled: !_guardando,
+                ),
+                if (_color.text.trim().isNotEmpty && _colorHex.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 4),
+                    child: Text(
+                      'No encontramos ese color. Elige una muestra.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: StyleMateTheme.contrast,
+                        height: 1.3,
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: _guardando
-                        ? null
-                        : () => Navigator.of(context).pop<bool>(false),
-                    child: const Text('Cancelar'),
+                const SizedBox(height: 4),
+                const Text(
+                  'Blanco, negro, rosa, rojo, naranja, morado y beige '
+                  'generan su muestra automáticamente. No es necesario '
+                  'escribir código hexadecimal.',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: StyleMateTheme.muted,
+                    height: 1.3,
                   ),
-                ],
+                ),
+                const SizedBox(height: 12),
+                Semantics(
+                  label: 'Acabado',
+                  child: TextField(
+                    key: const ValueKey<String>('makeup-acabado'),
+                    controller: _acabado,
+                    decoration: const InputDecoration(
+                      labelText: 'Acabado (opcional)',
+                      hintText: 'Ej. Mate, satinado',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          StyleMateCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  esPaletaSombras ? 'Paleta de sombras' : 'Tonos',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: StyleMateTheme.contrast,
+                  ),
+                ),
+                if (esPaletaSombras)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 4),
+                    child: Text(
+                      'No se exige color principal único. Añade cero, '
+                      'uno o varios tonos.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: StyleMateTheme.muted,
+                        height: 1.3,
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                Semantics(
+                  label: 'Nombre de un tono',
+                  child: TextField(
+                    key: const ValueKey<String>('makeup-tono'),
+                    controller: _tono,
+                    decoration: const InputDecoration(
+                      labelText: 'Nombre del tono',
+                      hintText: 'Ej. rosa o tono cálido',
+                    ),
+                    onSubmitted: (_) => _agregarTono(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    SizedBox(
+                      height: 48,
+                      child: StyleMateButton(
+                        key: const ValueKey<String>('makeup-tono-anadir'),
+                        label: '+ Añadir tono',
+                        variant: StyleMateButtonType.secondary,
+                        icon: flutter.Icons.add,
+                        onPressed:
+                            _tonos.length >= MakeupProduct.maxTonos
+                            ? null
+                            : _agregarTono,
+                      ),
+                    ),
+                    SizedBox(
+                      height: 48,
+                      child: StyleMateButton(
+                        key: const ValueKey<String>(
+                          'makeup-tono-anadir-visual',
+                        ),
+                        label: 'Elegir muestra',
+                        variant: StyleMateButtonType.secondary,
+                        icon: flutter.Icons.palette_outlined,
+                        onPressed:
+                            _tonos.length >= MakeupProduct.maxTonos
+                            ? null
+                            : _agregarTonoVisual,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${_tonos.length}/${MakeupProduct.maxTonos} tonos',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: StyleMateTheme.muted,
+                  ),
+                ),
+                if (_tonos.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Sin tonos.',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                for (var i = 0; i < _tonos.length; i++) _filaTono(i),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          StyleMateCard(
+            child: SizedBox(
+              height: 56,
+              child: Semantics(
+                label: 'Producto disponible',
+                child: Material(
+                  color: Colors.transparent,
+                  child: SwitchListTile(
+                    key: const ValueKey<String>('makeup-disponible'),
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Disponible para sugerencias',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: StyleMateTheme.contrast,
+                      ),
+                    ),
+                    value: _disponible,
+                    activeThumbColor: StyleMateTheme.primary,
+                    onChanged: (valor) =>
+                        setState(() => _disponible = valor),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
+          if (_mensaje != null) ...[
+            const SizedBox(height: 12),
+            Semantics(
+              liveRegion: true,
+              child: StyleMateCard(
+                color: StyleMateTheme.secondary,
+                borderColor: StyleMateTheme.primary,
+                child: Text(
+                  _mensaje!,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: StyleMateTheme.contrast,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 16),
+          StyleMateButton(
+            key: const ValueKey<String>('makeup-guardar'),
+            label: widget.esNuevo
+                ? 'Guardar producto'
+                : 'Guardar cambios',
+            onPressed: _guardar,
+            isLoading: _guardando,
+            enabled: !_guardando,
+          ),
+          const SizedBox(height: 8),
+          StyleMateButton(
+            label: 'Cancelar',
+            variant: StyleMateButtonType.secondary,
+            onPressed: _guardando
+                ? null
+                : () => Navigator.of(context).pop<bool>(false),
+          ),
+        ],
       ),
     );
   }
@@ -826,32 +798,30 @@ class _MakeupProductFormScreenState extends State<MakeupProductFormScreen> {
                   if (tono.colorHex == null)
                     const Text(
                       'Revisar tono',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: StyleMateTheme.contrast,
-                      ),
+                      style: TextStyle(fontSize: 11, color: StyleMateTheme.contrast),
                     ),
                 ],
               ),
             ),
             SizedBox(
               height: 48,
-              child: TextButton.icon(
+              child: StyleMateButton(
                 key: ValueKey<String>('makeup-tono-editar-$indice'),
+                label: 'Editar tono',
+                variant: StyleMateButtonType.secondary,
+                icon: flutter.Icons.edit_outlined,
                 onPressed: () => _editarTono(indice),
-                icon: const Icon(flutter.Icons.edit_outlined, size: 16),
-                label: const Text('Editar tono'),
               ),
             ),
             SizedBox(
               width: 48,
               height: 48,
-              child: IconButton(
+              child: StyleMateButton(
                 key: ValueKey<String>('makeup-tono-eliminar-$indice'),
-                tooltip: 'Eliminar tono ${indice + 1}',
+                label: 'Eliminar tono ${indice + 1}',
+                variant: StyleMateButtonType.icon,
+                icon: flutter.Icons.delete_outline,
                 onPressed: () => setState(() => _tonos.removeAt(indice)),
-                icon: const Icon(flutter.Icons.delete_outline, size: 20),
-                color: StyleMateTheme.primary,
               ),
             ),
           ],
@@ -862,7 +832,8 @@ class _MakeupProductFormScreenState extends State<MakeupProductFormScreen> {
 
   Widget _buildFoto() {
     final producto = widget.producto;
-    return AuthCard(
+    return StyleMateCard(
+      semanticLabel: 'Foto privada del producto',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -886,55 +857,49 @@ class _MakeupProductFormScreenState extends State<MakeupProductFormScreen> {
                         ),
                       )
                     : (producto?.fotoUrl != null
-                          ? StyleMatePhoto(
-                              imageUrl: producto!.fotoUrl,
-                              semanticLabel:
-                                  'Foto privada del producto ${producto.nombre}',
-                              cacheWidth: 512,
-                            )
-                          : const Icon(
-                              flutter.Icons.add_a_photo_outlined,
-                              color: StyleMateTheme.primary,
-                              size: 44,
-                            )),
+                        ? StyleMatePhoto(
+                            imageUrl: producto!.fotoUrl,
+                            semanticLabel:
+                                'Foto privada del producto ${producto.nombre}',
+                            cacheWidth: 512,
+                          )
+                        : const Icon(
+                            flutter.Icons.add_a_photo_outlined,
+                            color: StyleMateTheme.primary,
+                            size: 44,
+                          )),
               ),
             ),
           ),
           const SizedBox(height: 12),
           SizedBox(
             height: 48,
-            child: TextButton.icon(
+            child: StyleMateButton(
               key: const ValueKey<String>('makeup-camara'),
-              icon: const Icon(
-                flutter.Icons.photo_camera,
-                color: StyleMateTheme.primary,
-              ),
-              label: const Text('Tomar una foto'),
+              label: 'Tomar una foto',
+              variant: StyleMateButtonType.secondary,
+              icon: flutter.Icons.photo_camera,
               onPressed: _tomarFoto,
             ),
           ),
           SizedBox(
             height: 48,
-            child: TextButton.icon(
+            child: StyleMateButton(
               key: const ValueKey<String>('makeup-galeria'),
-              icon: const Icon(
-                flutter.Icons.photo_library,
-                color: StyleMateTheme.primary,
-              ),
-              label: const Text('Elegir de la galería'),
+              label: 'Elegir de la galería',
+              variant: StyleMateButtonType.secondary,
+              icon: flutter.Icons.photo_library,
               onPressed: _desdeGaleria,
             ),
           ),
           if (_bytes != null)
             SizedBox(
               height: 48,
-              child: TextButton.icon(
+              child: StyleMateButton(
                 key: const ValueKey<String>('makeup-recortar'),
-                icon: const Icon(
-                  flutter.Icons.crop,
-                  color: StyleMateTheme.primary,
-                ),
-                label: const Text('Recortar foto'),
+                label: 'Recortar foto',
+                variant: StyleMateButtonType.secondary,
+                icon: flutter.Icons.crop,
                 onPressed: _recortar,
               ),
             ),

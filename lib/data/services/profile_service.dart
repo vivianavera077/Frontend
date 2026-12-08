@@ -204,7 +204,27 @@ class SupabaseProfileService implements ProfileService {
     } on ProfileServiceException {
       rethrow;
     } catch (_) {
-      throw const ProfileServiceException(loadErrorMessage);
+      // Una base sin la migración del umbral rechazaría la columna y dejaría
+      // el perfil sin cargar nunca: se reintenta sin ella con el valor por
+      // defecto, sin perder nombre ni preferencias.
+      try {
+        final columnas = ProfileRow.columns
+            .where((columna) => columna != ProfileRow.umbralColumn)
+            .join(',');
+        final data = await _client
+            .from(ProfileRow.tableName)
+            .select(columnas)
+            .eq('id', userId)
+            .maybeSingle();
+        if (data == null) {
+          throw const ProfileServiceException(missingProfileMessage);
+        }
+        return ProfileRow.fromMap(data);
+      } on ProfileServiceException {
+        rethrow;
+      } catch (_) {
+        throw const ProfileServiceException(loadErrorMessage);
+      }
     }
   }
 

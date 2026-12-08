@@ -34,6 +34,9 @@ class ProfilePreferenceCatalog {
     'morado',
     'beige',
     'cafe',
+    'dorado',
+    'plateado',
+    'vino',
   ];
   static const Map<String, String> colorLabels = <String, String>{
     'negro': 'Negro',
@@ -47,6 +50,9 @@ class ProfilePreferenceCatalog {
     'morado': 'Morado',
     'beige': 'Beige',
     'cafe': 'Café',
+    'dorado': 'Dorado',
+    'plateado': 'Plateado',
+    'vino': 'Vino',
   };
 
   /// Muestras visuales. Los colores claros llevan borde en la interfaz para
@@ -63,6 +69,9 @@ class ProfilePreferenceCatalog {
     'morado': Color(0xFF8B5CF6),
     'beige': Color(0xFFD7C4A3),
     'cafe': Color(0xFF6D4C41),
+    'dorado': Color(0xFFD4AF37),
+    'plateado': Color(0xFFC0C0C0),
+    'vino': Color(0xFF722F37),
   };
 
   // Tono de piel (una opción, opcional; selección manual, sin cámara).

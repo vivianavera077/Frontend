@@ -1,7 +1,11 @@
+// TASK-125-FE — El selector de ocasiones se retiró del formulario de prenda
+// (el registro es una sola pantalla con foto, categoría y color). Esta prueba
+// se ajusta para verificar lo que sigue importando: editar categoría/color no
+// borra las ocasiones, el estilo ni el clima ya guardados de la prenda.
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
-import 'package:stylemate/features/outfit/models/generation_options.dart';
 import 'package:stylemate/features/wardrobe/data/garment_service.dart';
 import 'package:stylemate/features/wardrobe/models/garment.dart';
 import 'package:stylemate/features/wardrobe/view_models/register_view_model.dart';
@@ -14,6 +18,8 @@ const PreparedPhoto _foto = PreparedPhoto(
 );
 
 class _Service extends GarmentService {
+  Map<String, dynamic>? campos;
+
   @override
   Future<List<Garment>> listMine(String uid) async => const <Garment>[];
 
@@ -23,10 +29,25 @@ class _Service extends GarmentService {
     required String localPath,
     required String extension,
   }) => throw UnimplementedError();
+
+  @override
+  Future<Garment> updateGarment({
+    required String uid,
+    required String id,
+    required Map<String, dynamic> campos,
+  }) async {
+    this.campos = campos;
+    return Garment.fromMap(<String, dynamic>{
+      'id': id,
+      'photo_path': 'u/g.jpg',
+      'categoria': campos['categoria'],
+      'created_at': '2026-11-21T10:00:00Z',
+    });
+  }
 }
 
 Future<void> _pump(WidgetTester tester, RegisterViewModel vm) async {
-  tester.view.physicalSize = const Size(1200, 4200);
+  tester.view.physicalSize = const Size(1200, 3200);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(() {
     tester.view.resetPhysicalSize();
@@ -43,10 +64,8 @@ Future<void> _pump(WidgetTester tester, RegisterViewModel vm) async {
 }
 
 void main() {
-  group('TASK-040 — P14 ocasiones canónicas', () {
-    testWidgets('muestra exactamente las seis ocasiones del DERCAS', (
-      tester,
-    ) async {
+  group('TASK-125 — ocasiones fuera del formulario, datos conservados', () {
+    testWidgets('el SELECTOR de ocasiones ya no se muestra', (tester) async {
       final vm = RegisterViewModel(
         garmentService: _Service(),
         uid: 'u',
@@ -56,71 +75,54 @@ void main() {
 
       expect(
         find.byKey(const ValueKey<String>('register-ocasiones')),
-        findsOneWidget,
-      );
-      for (final opcion in GenerationOptions.ocasiones) {
-        expect(find.text(opcion.etiqueta), findsOneWidget);
-        expect(
-          find.byKey(ValueKey<String>('register-ocasiones-chip-${opcion.id}')),
-          findsOneWidget,
-        );
-      }
-      expect(find.text('Diario'), findsNothing);
-      expect(find.text('Deporte'), findsNothing);
-      // Sin campo de texto libre: no se pueden crear ocasiones nuevas.
-      expect(
-        find.byKey(const ValueKey<String>('register-ocasiones-input')),
         findsNothing,
       );
+      expect(find.text('Ocasiones compatibles'), findsNothing);
+      // La categoría sigue siendo una elección manual con chips.
+      expect(
+        find.byKey(const ValueKey<String>('register-categoria')),
+        findsOneWidget,
+      );
     });
 
-    testWidgets('elegir salida casual guarda el ID canónico', (tester) async {
-      final vm = RegisterViewModel(
-        garmentService: _Service(),
-        uid: 'u',
-        photo: _foto,
-      );
-      await _pump(tester, vm);
+    testWidgets(
+      'editar categoría y color conserva estilo, clima y ocasiones',
+      (tester) async {
+        final original = Garment.fromMap(<String, dynamic>{
+          'id': 'g-1',
+          'photo_path': 'u/g.jpg',
+          'categoria': 'blusas-tops',
+          'estilo': 'casual',
+          'clima': 'templado',
+          'ocasiones': <String>['diario'],
+          'created_at': '2026-11-21T10:00:00Z',
+        });
+        final service = _Service();
+        final vm = RegisterViewModel.forEdit(
+          garmentService: service,
+          uid: 'u',
+          garment: original,
+        );
+        await _pump(tester, vm);
 
-      await tester.tap(
-        find.byKey(
-          const ValueKey<String>('register-ocasiones-chip-salida_casual'),
-        ),
-      );
-      await tester.pumpAndSettle();
+        final chip = find.text('Vestidos');
+        await tester.ensureVisible(chip);
+        await tester.tap(chip);
+        await tester.pumpAndSettle();
 
-      expect(vm.form.ocasiones, <String>{'salida_casual'});
-      expect(vm.form.ocasionesValue, <String>['salida_casual']);
-    });
+        final guardar = find.byKey(const ValueKey<String>('register-guardar'));
+        await tester.ensureVisible(guardar);
+        await tester.pumpAndSettle();
+        await tester.tap(guardar);
+        await tester.pumpAndSettle();
 
-    testWidgets('alias histórico aparece seleccionado sin reescribirse', (
-      tester,
-    ) async {
-      final original = Garment.fromMap(<String, dynamic>{
-        'id': 'g-1',
-        'photo_path': 'u/g.jpg',
-        'categoria': 'blusas-tops',
-        'ocasiones': <String>['diario'],
-        'created_at': '2026-11-21T10:00:00Z',
-      });
-      final vm = RegisterViewModel.forEdit(
-        garmentService: _Service(),
-        uid: 'u',
-        garment: original,
-      );
-      await _pump(tester, vm);
-
-      expect(vm.ocasionSeleccionada('salida_casual'), isTrue);
-      expect(vm.form.ocasiones, <String>{'diario'});
-
-      await tester.tap(
-        find.byKey(
-          const ValueKey<String>('register-ocasiones-chip-salida_casual'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(vm.form.ocasiones, isEmpty);
-      expect(original.ocasiones, <String>['diario']);
-    });
+        expect(service.campos?['categoria'], 'vestidos');
+        expect(service.campos?['estilo'], 'casual');
+        expect(service.campos?['clima'], 'templado');
+        expect(service.campos?['ocasiones'], <String>['diario']);
+        // La prenda original no se muta en memoria.
+        expect(original.ocasiones, <String>['diario']);
+      },
+    );
   });
 }

@@ -96,8 +96,9 @@ void main() {
 
     expect(
       find.textContaining('Total actual · no cambia con el filtro'),
-      findsWidgets,
+      findsNothing,
     );
+    expect(find.text('Tu armario actual'), findsOneWidget);
     expect(find.textContaining('12'), findsWidgets);
     expect(find.text('Categorías frecuentes'), findsNothing);
     vm.dispose();
@@ -153,6 +154,40 @@ void main() {
   });
 
   testWidgets(
+    'TASK-144: un rango inválido no oculta el recuadro ni el periodo',
+    (tester) async {
+      final vm = EstadisticasViewModel(
+        service: FakeStatsService(snapshot: snapshotDePrueba()),
+        hoy: '2026-11-28',
+      );
+      await tester.pumpWidget(_app(vm));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('stats-personalizado')));
+      await tester.pumpAndSettle();
+      vm.cambiarDesde('2026-11-28');
+      vm.cambiarHasta('2026-11-01');
+      await tester.pumpAndSettle();
+      // El botón está deshabilitado mientras el rango es inválido; se comprueba
+      // que el ViewModel tampoco oculta el recuadro ni pisa el periodo válido.
+      await vm.aplicarPersonalizado();
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('stats-validacion')), findsOneWidget);
+      expect(
+        find.text(
+          'La fecha de inicio no puede ser posterior a la fecha de fin.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('stats-desde')), findsOneWidget);
+      expect(find.byKey(const ValueKey('stats-hasta')), findsOneWidget);
+      expect(find.text('Últimos 30 días'), findsWidgets);
+      vm.dispose();
+    },
+  );
+
+  testWidgets(
     'A/B simulado: cambiar de cuenta retira las cifras de la anterior',
     (tester) async {
       final servicio = FakeStatsService(snapshot: snapshotDePrueba());
@@ -162,7 +197,9 @@ void main() {
       expect(find.text('75 %'), findsWidgets);
 
       vm.limpiarPorCambioDeCuenta();
-      await tester.pumpAndSettle();
+      // El estado de carga usa un spinner continuo: se pinta un frame en vez
+      // de esperar a que la animación se estabilice (nunca lo haría).
+      await tester.pump();
       expect(find.text('75 %'), findsNothing);
       expect(find.byKey(const ValueKey('stats-cargando')), findsOneWidget);
 

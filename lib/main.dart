@@ -36,7 +36,6 @@ import 'package:stylemate/features/wardrobe/data/garment_service.dart';
 import 'package:stylemate/features/wardrobe/makeup/data/makeup_product_service.dart';
 import 'package:stylemate/features/wardrobe/makeup/models/makeup_product.dart';
 import 'package:stylemate/features/wardrobe/makeup/view_models/makeup_inventory_view_model.dart';
-import 'package:stylemate/features/wardrobe/makeup/views/makeup_inventory_section.dart';
 import 'package:stylemate/features/wardrobe/makeup/views/makeup_product_form_screen.dart';
 import 'package:stylemate/features/wardrobe/data/photo_compressor.dart';
 import 'package:stylemate/features/wardrobe/data/photo_picker.dart';
@@ -75,8 +74,7 @@ class StyleMateApp extends StatefulWidget {
   State<StyleMateApp> createState() => _StyleMateAppState();
 }
 
-class _StyleMateAppState extends State<StyleMateApp>
-    with WidgetsBindingObserver {
+class _StyleMateAppState extends State<StyleMateApp> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   late final SupabaseAuthGateway _authGateway;
   late final SessionRepository _sessionRepository;
@@ -204,16 +202,9 @@ class _StyleMateAppState extends State<StyleMateApp>
     );
   }
 
-  /// P18 recibe el mismo inventario que P11: altas, bajas y cambios de
-  /// disponibilidad se reflejan en los elegibles sin recargar el navegador.
-  GenerateOutfitScreen _buildOutfitScreen(WardrobeViewModel wardrobe) {
-    return GenerateOutfitScreen(viewModel: _outfitGenerationFor(wardrobe));
-  }
-
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     // Un único adaptador para sesión y recuperación: la sesión temporal del
     // enlace y el cierre posterior usan el mismo cliente de Supabase Auth.
     _authGateway = SupabaseSdkAuthGateway();
@@ -238,7 +229,6 @@ class _StyleMateAppState extends State<StyleMateApp>
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _authGate.dispose();
     _outfitGeneration?.dispose();
     _historialViewModel.dispose();
@@ -246,19 +236,6 @@ class _StyleMateAppState extends State<StyleMateApp>
     _makeupInventory?.dispose();
     _sharedWardrobe.dispose();
     super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed || !mounted) {
-      return;
-    }
-    // TASK-085: al volver del fondo las URLs de hace una hora pueden haber
-    // caducado. Se renuevan sin recargar la pantalla ni perder filtros.
-    if (_sessionRepository.currentProfile != null) {
-      unawaited(_wardrobe().refrescarFotos());
-      unawaited(_historialViewModel.refrescarFotos());
-    }
   }
 
   @override
@@ -299,8 +276,8 @@ class _StyleMateAppState extends State<StyleMateApp>
             onCompleted: _authGate.notifyRecoveryCompleted,
           ),
           SessionRoutes.privateRoot: (contextoPrivado) {
-            // Una sola instancia inyectada en las tres pestañas: la recarga
-            // bajo demanda del shell y los elegibles de P18 ven lo mismo.
+            // Una sola instancia inyectada en el shell y en el asistente: la
+            // recarga bajo demanda del shell y los elegibles de P18 ven lo mismo.
             final wardrobe = _wardrobe();
             return PrivateRoot(
               child: PrivateShell(
@@ -309,6 +286,8 @@ class _StyleMateAppState extends State<StyleMateApp>
                     sessionRepository: _sessionRepository,
                     profileService: _profileService,
                   ),
+                  savedOutfitService: _savedOutfitService,
+                  wardrobe: wardrobe,
                   // M7/RF-711: al salir se retira cualquier cifra cacheada de
                   // la cuenta anterior; la sesión nueva vuelve a consultar.
                   onSignOutRequested: () async {
@@ -333,17 +312,6 @@ class _StyleMateAppState extends State<StyleMateApp>
                         _abrirFormularioMaquillaje(contextoPrivado, producto),
                   ),
                 ),
-                maquillaje: wardrobe.uid.isEmpty
-                    ? null
-                    : MakeupInventorySection(
-                        viewModel: _makeupFor(wardrobe.uid),
-                        abrirFormulario: (producto) =>
-                            _abrirFormularioMaquillaje(
-                              contextoPrivado,
-                              producto,
-                            ),
-                      ),
-                outfits: _buildOutfitScreen(wardrobe),
                 history: HistoryTab(
                   viewModel: _historialViewModel,
                   wardrobeViewModel: wardrobe,
@@ -526,18 +494,25 @@ class _StyleMateAppState extends State<StyleMateApp>
           if (settings.name != WardrobeRoutes.register) {
             return null;
           }
-          final photo = settings.arguments;
-          if (photo is! PreparedPhoto) {
-            return null;
-          }
+          final photoArgument = settings.arguments;
+          final photo = photoArgument is PreparedPhoto
+              ? photoArgument
+              : const PreparedPhoto(
+                  localPath: '',
+                  storagePath: '',
+                  signedUrl: '',
+                );
           return MaterialPageRoute<bool>(
             settings: settings,
             builder: (_) => RegisterScreen(
+              picker: _photoPicker,
               viewModel: RegisterViewModel(
                 garmentService: _garmentService,
                 uid: _currentUid,
                 photo: photo,
-                photoBytes: photo.bytes,
+                photoBytes: photoArgument is PreparedPhoto
+                    ? photoArgument.bytes
+                    : null,
                 validator: const MagicBytesPhotoValidator(),
                 compressor: const ImagePackagePhotoCompressor(),
                 onMutated: _onWardrobeMutated,

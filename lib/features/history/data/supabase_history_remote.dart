@@ -54,6 +54,19 @@ class SupabaseHistoryRemote implements HistoryRemote {
   static const String garmentColumns =
       'id, photo_path, nombre_etiqueta, subcategoria';
 
+  /// TASK-131: tope documentado del listado de historial. Se ordena por
+  /// `created_at` descendente y se limita para acotar el egress de PostgREST;
+  /// el detalle de cualquier outfit sigue accesible por su ID.
+  static const int limiteListadoHistorial = 100;
+
+  // Columnas mínimas por consulta: solo las que se leen después en la UI.
+  static const String _outfitDetalleColumns =
+      'id, criterios, sugerencias, created_at';
+  static const String _itemColumns = 'id, garment_id, rol, posicion';
+  static const String _usoColumns =
+      'id, outfit_id, fecha_uso, firma_prendas, garment_ids, creado_en';
+  static const String _planColumns = 'id, outfit_id, fecha, creado_en';
+
   /// UID de la sesión vigente del SDK oficial. Nunca se acepta uno de la UI.
   String? _sessionUid() {
     try {
@@ -145,12 +158,23 @@ class SupabaseHistoryRemote implements HistoryRemote {
     String tabla, {
     String columnas = '*',
     String? orden,
+    int? limite,
   }) async {
+    if (orden != null && limite != null) {
+      return await _client
+          .from(tabla)
+          .select(columnas)
+          .order(orden, ascending: false)
+          .limit(limite);
+    }
     if (orden != null) {
       return await _client
           .from(tabla)
           .select(columnas)
           .order(orden, ascending: false);
+    }
+    if (limite != null) {
+      return await _client.from(tabla).select(columnas).limit(limite);
     }
     return await _client.from(tabla).select(columnas);
   }
@@ -176,7 +200,11 @@ class SupabaseHistoryRemote implements HistoryRemote {
   @override
   Future<Object?> fetchOutfits() async {
     try {
-      final outfits = await _filas(outfitsTable, orden: 'created_at');
+      final outfits = await _filas(
+        outfitsTable,
+        orden: 'created_at',
+        limite: limiteListadoHistorial,
+      );
       if (outfits.isEmpty) {
         return <Map<String, dynamic>>[];
       }
@@ -285,7 +313,7 @@ class SupabaseHistoryRemote implements HistoryRemote {
     try {
       final filas = await _client
           .from(outfitsTable)
-          .select()
+          .select(_outfitDetalleColumns)
           .eq('id', outfitId)
           .limit(1);
       if (filas.isEmpty) {
@@ -294,16 +322,16 @@ class SupabaseHistoryRemote implements HistoryRemote {
       final fila = filas.first;
       final items = await _client
           .from(itemsTable)
-          .select()
+          .select(_itemColumns)
           .eq('outfit_id', outfitId);
       final usos = await _client
           .from(usosTable)
-          .select()
+          .select(_usoColumns)
           .eq('outfit_id', outfitId)
           .order('fecha_uso', ascending: false);
       final planes = await _client
           .from(planesTable)
-          .select()
+          .select(_planColumns)
           .eq('outfit_id', outfitId)
           .order('fecha', ascending: false);
       final subtipos = await _subtipos();
@@ -389,7 +417,7 @@ class SupabaseHistoryRemote implements HistoryRemote {
       Map<String, dynamic>? previo;
       final porSolicitud = await _client
           .from(usosTable)
-          .select()
+          .select(_usoColumns)
           .eq('metadatos->>solicitudId', solicitudId)
           .limit(1);
       if (porSolicitud.isNotEmpty) {
@@ -397,7 +425,7 @@ class SupabaseHistoryRemote implements HistoryRemote {
       } else {
         final mismoDia = await _client
             .from(usosTable)
-            .select()
+            .select(_usoColumns)
             .eq('outfit_id', outfitId)
             .eq('fecha_uso', fechaUso)
             .limit(1);
@@ -413,15 +441,18 @@ class SupabaseHistoryRemote implements HistoryRemote {
           },
         };
       }
-      final insertados = await _client.from(usosTable).insert(<String, dynamic>{
-        'user_id': uid,
-        'outfit_id': outfitId,
-        'fecha_uso': fechaUso,
-        'metadatos': <String, dynamic>{'solicitudId': solicitudId},
-        if (firmaPrendas != null && firmaPrendas.isNotEmpty)
-          'firma_prendas': firmaPrendas,
-        if (garmentIds.isNotEmpty) 'garment_ids': garmentIds,
-      }).select();
+      final insertados = await _client
+          .from(usosTable)
+          .insert(<String, dynamic>{
+            'user_id': uid,
+            'outfit_id': outfitId,
+            'fecha_uso': fechaUso,
+            'metadatos': <String, dynamic>{'solicitudId': solicitudId},
+            if (firmaPrendas != null && firmaPrendas.isNotEmpty)
+              'firma_prendas': firmaPrendas,
+            if (garmentIds.isNotEmpty) 'garment_ids': garmentIds,
+          })
+          .select(_usoColumns);
       if (insertados.isEmpty) {
         throw const HistoryServiceException(HistoryMessages.saveUsageError);
       }
@@ -463,7 +494,7 @@ class SupabaseHistoryRemote implements HistoryRemote {
           .from(usosTable)
           .update(<String, dynamic>{'fecha_uso': fechaUso})
           .eq('id', eventoId)
-          .select();
+          .select(_usoColumns);
       if (actualizados.isEmpty) {
         throw const HistoryServiceException(HistoryMessages.saveUsageError);
       }
@@ -559,13 +590,14 @@ class SupabaseHistoryRemote implements HistoryRemote {
       if (uid == null || uid.isEmpty) {
         throw const HistoryServiceException(HistoryMessages.noSession);
       }
-      final insertados = await _client.from(planesTable).insert(
-        <String, dynamic>{
-          'user_id': uid,
-          'outfit_id': outfitId,
-          'fecha': fecha,
-        },
-      ).select();
+      final insertados = await _client
+          .from(planesTable)
+          .insert(<String, dynamic>{
+            'user_id': uid,
+            'outfit_id': outfitId,
+            'fecha': fecha,
+          })
+          .select('id, creado_en');
       if (insertados.isEmpty) {
         throw const HistoryServiceException(HistoryMessages.savePlanError);
       }
@@ -595,7 +627,7 @@ class SupabaseHistoryRemote implements HistoryRemote {
           .from(planesTable)
           .update(<String, dynamic>{'fecha': fecha})
           .eq('id', planId)
-          .select();
+          .select('outfit_id, creado_en');
       if (actualizados.isEmpty) {
         throw const HistoryServiceException(HistoryMessages.savePlanError);
       }

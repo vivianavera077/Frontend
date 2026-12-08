@@ -72,6 +72,31 @@ class _CallCounter {
   int verGuardadosCalls = 0;
 }
 
+/// Servicio que nunca responde: verifica que la pantalla no gire para siempre.
+class _ServicioColgado implements ProfileService {
+  @override
+  Future<ProfileRow> fetchOwn(String userId) => Completer<ProfileRow>().future;
+
+  @override
+  Future<void> updatePreferences(
+    String userId, {
+    required String? nombre,
+    required List<String> estilos,
+    required List<String> colores,
+    required String? tono,
+    int? repeticionUmbralDias,
+  }) async {}
+
+  @override
+  Future<int> fetchRepeticionUmbral(String userId) async => 7;
+
+  @override
+  Future<int?> fetchRepeticionUmbralPersistido(String userId) async => 7;
+
+  @override
+  Future<bool> updateRepeticionUmbral(String userId, int dias) async => false;
+}
+
 Future<_CallCounter> _pumpProfile(
   WidgetTester tester, {
   required ProfileData? profile,
@@ -127,13 +152,13 @@ void main() {
       expect(find.text('Mi perfil'), findsOneWidget);
       expect(find.text('Ana'), findsOneWidget);
       expect(find.text('ana@ejemplo.com'), findsOneWidget);
+      // Las preferencias viven en su pestaña; el acceso a editar es el lápiz.
+      expect(find.text(ProfileData.emptyPreferencesMessage), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('perfil-segmento-1')));
+      await tester.pumpAndSettle();
       expect(find.text(ProfileData.emptyPreferencesMessage), findsOneWidget);
       expect(
-        find.widgetWithText(StyleMateButton, 'Editar perfil'),
-        findsOneWidget,
-      );
-      expect(
-        find.widgetWithText(StyleMateButton, 'Cerrar sesión'),
+        find.byKey(const ValueKey('perfil-ajustes-icono')),
         findsOneWidget,
       );
     });
@@ -153,6 +178,27 @@ void main() {
       expect(find.text('Sin correo'), findsOneWidget);
     });
 
+    testWidgets('el engranaje abre Ajustes con Editar perfil', (tester) async {
+      await _pumpProfile(
+        tester,
+        profile: ProfileData.fromSession(
+          userId: 'user-1',
+          email: 'ana@ejemplo.com',
+          metadata: <String, dynamic>{'nombre': 'Ana'},
+        ),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('perfil-ajustes-icono')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ajustes'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('ajustes-editar-perfil')),
+        findsOneWidget,
+      );
+      expect(find.text('Editar perfil'), findsOneWidget);
+    });
+
     testWidgets('sin sesión muestra error con reintento', (tester) async {
       await _pumpProfile(tester, profile: null);
 
@@ -167,56 +213,170 @@ void main() {
     });
   });
 
-  group('TASK-018 — acceso a P20 desde Perfil', () {
-    testWidgets('fila visible con marcador, flecha y área táctil de 56', (
+  group('Perfil con pestañas Outfits y Preferencias', () {
+    testWidgets('las dos pestañas alternan su contenido', (tester) async {
+      await _pumpProfile(
+        tester,
+        profile: ProfileData.fromSession(
+          userId: 'user-1',
+          metadata: <String, dynamic>{'nombre': 'Ana'},
+        ),
+      );
+
+      expect(find.byKey(const ValueKey('perfil-segmento-0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('perfil-segmento-1')), findsOneWidget);
+      // Por defecto se abre Outfits; sin servicio lo informa con honestidad.
+      expect(
+        find.text('Los outfits guardados no están disponibles en esta sesión.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('perfil-segmento-1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Aviso de repetición'), findsOneWidget);
+    });
+
+    testWidgets('la pestaña Outfits vuelve al pulsar de nuevo', (tester) async {
+      await _pumpProfile(
+        tester,
+        profile: ProfileData.fromSession(
+          userId: 'user-1',
+          metadata: <String, dynamic>{'nombre': 'Ana'},
+        ),
+        onVerGuardados: () {},
+      );
+
+      await tester.tap(find.byKey(const ValueKey('perfil-segmento-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('perfil-segmento-0')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Los outfits guardados no están disponibles en esta sesión.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('el encabezado no se desplaza al cambiar a Preferencias', (
       tester,
     ) async {
       await _pumpProfile(
         tester,
         profile: ProfileData.fromSession(
           userId: 'user-1',
+          email: 'ana@ejemplo.com',
           metadata: <String, dynamic>{'nombre': 'Ana'},
         ),
       );
 
-      final fila = find.byKey(const ValueKey('perfil-ver-guardados'));
-      expect(fila, findsOneWidget);
-      expect(find.text('Mis outfits guardados'), findsOneWidget);
-      expect(find.byIcon(Icons.bookmark_border), findsOneWidget);
-      expect(find.byIcon(Icons.chevron_right), findsOneWidget);
-      expect(tester.getSize(fila).height, greaterThanOrEqualTo(48));
-      expect(
-        find.bySemanticsLabel(
-          'Mis outfits guardados. Abrir historial de outfits guardados.',
-        ),
-        findsWidgets,
-      );
+      final double encabezadoEnOutfits = tester
+          .getTopLeft(find.text('Mi perfil'))
+          .dy;
+      await tester.tap(find.byKey(const ValueKey('perfil-segmento-1')));
+      await tester.pumpAndSettle();
+      final double encabezadoEnPreferencias = tester
+          .getTopLeft(find.text('Mi perfil'))
+          .dy;
+
+      // TASK-139: mismo padding superior en ambos segmentos; el contenido no
+      // se recentra según la altura de la pestaña.
+      expect(encabezadoEnPreferencias, encabezadoEnOutfits);
     });
 
-    testWidgets('un toque abre P20 una sola vez', (tester) async {
-      var llamadas = 0;
-      await _pumpProfile(
-        tester,
-        profile: ProfileData.fromSession(
+    testWidgets('un ViewModel nuevo se vuelve a cargar, no queda en loading', (
+      tester,
+    ) async {
+      // main.dart crea el ProfileViewModel dentro del constructor de ruta: al
+      // reconstruirse la página llega una instancia nueva sin `load()`.
+      final repo = _FakeSessionRepository(
+        currentProfile: ProfileData.fromSession(
           userId: 'user-1',
+          email: 'ana@ejemplo.com',
           metadata: <String, dynamic>{'nombre': 'Ana'},
         ),
-        onVerGuardados: () => llamadas++,
+      );
+      final primero = ProfileViewModel(
+        sessionRepository: repo,
+        profileService: _FakeProfileService(repo.currentProfile),
+      );
+      final segundo = ProfileViewModel(
+        sessionRepository: repo,
+        profileService: _FakeProfileService(repo.currentProfile),
+      );
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        repo.close();
+        primero.dispose();
+        segundo.dispose();
+      });
+
+      Widget pantalla(ProfileViewModel vm) => MaterialApp(
+        theme: StyleMateTheme.light(),
+        home: ProfileScreen(
+          viewModel: vm,
+          onSignOutRequested: () async {},
+          onVerGuardados: () {},
+        ),
       );
 
-      final fila = find.byKey(const ValueKey('perfil-ver-guardados'));
-      await tester.ensureVisible(fila);
+      await tester.pumpWidget(pantalla(primero));
       await tester.pumpAndSettle();
-      await tester.tap(fila);
+      expect(primero.status, ProfileLoadStatus.ready);
+
+      await tester.pumpWidget(pantalla(segundo));
       await tester.pumpAndSettle();
 
-      expect(llamadas, 1);
-      expect(
-        find.widgetWithText(StyleMateButton, 'Cerrar sesión'),
-        findsOneWidget,
-      );
+      expect(segundo.status, ProfileLoadStatus.ready);
+      expect(find.text('Ana'), findsOneWidget);
     });
   });
+
+  testWidgets(
+    'una consulta que nunca responde termina en error, no en círculo',
+    (tester) async {
+      final repo = _FakeSessionRepository(
+        currentProfile: ProfileData.fromSession(
+          userId: 'user-1',
+          email: 'ana@ejemplo.com',
+          metadata: <String, dynamic>{'nombre': 'Ana'},
+        ),
+      );
+      final vm = ProfileViewModel(
+        sessionRepository: repo,
+        profileService: _ServicioColgado(),
+      );
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        repo.close();
+        vm.dispose();
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: StyleMateTheme.light(),
+          home: ProfileScreen(
+            viewModel: vm,
+            onSignOutRequested: () async {},
+            onVerGuardados: () {},
+          ),
+        ),
+      );
+      // Primera pintura: se ve tu identidad aunque el servidor no responda.
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Ana'), findsOneWidget);
+
+      // Dos intentos de 8 s + espera: al final hay error con reintento.
+      await tester.pump(const Duration(seconds: 20));
+      await tester.pump(const Duration(seconds: 10));
+      expect(find.text('No pudimos actualizar tu perfil.'), findsOneWidget);
+      expect(find.text('Reintentar'), findsOneWidget);
+    },
+  );
 
   group('RF-105 — cierre de sesión confirmado', () {
     testWidgets('confirmar llama a signOut una sola vez', (tester) async {
@@ -229,7 +389,10 @@ void main() {
         ),
       );
 
-      await tester.tap(find.widgetWithText(StyleMateButton, 'Cerrar sesión'));
+      // Cerrar sesión vive ahora en Ajustes (engranaje).
+      await tester.tap(find.byKey(const ValueKey('perfil-ajustes-icono')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('ajustes-cerrar-sesion')));
       await tester.pumpAndSettle();
 
       expect(find.text('¿Cerrar sesión?'), findsOneWidget);
@@ -256,7 +419,10 @@ void main() {
         ),
       );
 
-      await tester.tap(find.widgetWithText(StyleMateButton, 'Cerrar sesión'));
+      // Cerrar sesión vive ahora en Ajustes (engranaje).
+      await tester.tap(find.byKey(const ValueKey('perfil-ajustes-icono')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('ajustes-cerrar-sesion')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();

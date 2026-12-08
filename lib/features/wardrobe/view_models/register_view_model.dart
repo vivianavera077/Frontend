@@ -149,6 +149,48 @@ class RegisterViewModel extends ChangeNotifier {
     _emit();
   }
 
+  /// TASK-143: alterna un accesorio dentro del valor múltiple guardado como IDs
+  /// canónicos separados por coma en la misma columna.
+  void alternarSubcategoria(String id) {
+    if (isBusy) {
+      return;
+    }
+    final actuales = SubcategoriaCatalog.separar(_form.subcategoria);
+    final canonico = SubcategoriaCatalog.canonico(id);
+    final siguientes = actuales.contains(canonico)
+        ? actuales.where((valor) => valor != canonico).toList()
+        : <String>[...actuales, canonico];
+    _form = _form.copyWith(
+      subcategoria: siguientes.isEmpty
+          ? null
+          : SubcategoriaCatalog.unir(siguientes),
+    );
+    _emit();
+  }
+
+  /// TASK-143: el cabello es una sola pieza. Si ya hay una opción de cabello se
+  /// quita; si no, se conserva el ID histórico existente o se guarda el valor
+  /// general `cabello`.
+  void alternarCabello() {
+    if (isBusy) {
+      return;
+    }
+    final actuales = SubcategoriaCatalog.separar(_form.subcategoria);
+    final hayCabello = actuales.any(SubcategoriaCatalog.esCabello);
+    final resto = actuales
+        .where((valor) => !SubcategoriaCatalog.esCabello(valor))
+        .toList();
+    final siguientes = hayCabello
+        ? resto
+        : <String>[...resto, SubcategoriaCatalog.grupoCabello];
+    _form = _form.copyWith(
+      subcategoria: siguientes.isEmpty
+          ? null
+          : SubcategoriaCatalog.unir(siguientes),
+    );
+    _emit();
+  }
+
   void setNombreEtiqueta(String value) {
     if (isBusy) {
       return;
@@ -197,6 +239,24 @@ class RegisterViewModel extends ChangeNotifier {
       return;
     }
     final text = nombre.trim();
+    _customColorError = null;
+    _form = _form.copyWith(color: text, colorId: slugColor(text));
+    _emit();
+  }
+
+  /// Acepta cualquier texto no vacío como color libre (TASK-152).
+  ///
+  /// Conserva el nombre exacto y su slug, igual que la paleta deja `color` y
+  /// `colorId` coherentes. Se usa cuando el texto no pasa la captura guiada
+  /// pero la usuaria lo confirmó: nunca se pierde lo escrito.
+  void setColorLibre(String nombre) {
+    if (isBusy) {
+      return;
+    }
+    final text = nombre.trim();
+    if (text.isEmpty) {
+      return;
+    }
     _customColorError = null;
     _form = _form.copyWith(color: text, colorId: slugColor(text));
     _emit();

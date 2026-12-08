@@ -17,7 +17,6 @@ void main() {
         theme: StyleMateTheme.light(),
         home: PrivateShell(
           wardrobe: const Text('armario'),
-          outfits: const Text('outfits'),
           history: HistoryTab(viewModel: vm),
           profile: const Text('perfil'),
         ),
@@ -30,7 +29,6 @@ void main() {
     );
     expect(destinos.map((destino) => destino.label).toList(), <String>[
       'Armario',
-      'Outfits',
       'Historial',
       'Perfil',
     ]);

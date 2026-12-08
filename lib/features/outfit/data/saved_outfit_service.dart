@@ -42,6 +42,9 @@ class SupabaseSavedOutfitRemote implements SavedOutfitRemote {
   static const String outfitsTable = 'saved_outfits';
   static const String itemsTable = 'saved_outfit_items';
 
+  /// Tope de outfits por listado: evita traer todo el historial de golpe.
+  static const int limiteListadoOutfits = 100;
+
   final SupabaseClient? _injectedClient;
 
   SupabaseClient get _client {
@@ -70,7 +73,8 @@ class SupabaseSavedOutfitRemote implements SavedOutfitRemote {
           'criterios': criterios,
           'sugerencias': sugerencias,
         })
-        .select()
+        // TASK-131: solo se consume el ID generado para las FKs de los ítems.
+        .select('id')
         .single();
     return Map<String, dynamic>.from(fila as Map);
   }
@@ -89,9 +93,14 @@ class SupabaseSavedOutfitRemote implements SavedOutfitRemote {
     // la tabla hija y el filtro/orden se aplica a la tabla padre.
     final filas = await _client
         .from(outfitsTable)
-        .select('*, $itemsTable(*)')
+        // Solo las columnas que usa la interfaz, no `*`.
+        .select(
+          'id, fecha_seleccionada, criterios, sugerencias, created_at, '
+          '$itemsTable(id, garment_id, rol, posicion)',
+        )
         .eq('user_id', uid)
-        .order('created_at', ascending: false);
+        .order('created_at', ascending: false)
+        .limit(limiteListadoOutfits);
     return filas
         .map<Map<String, dynamic>>(
           (fila) => Map<String, dynamic>.from(fila as Map),

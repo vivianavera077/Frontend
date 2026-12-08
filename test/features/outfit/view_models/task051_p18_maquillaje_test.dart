@@ -91,13 +91,18 @@ void main() {
         expect(find.text('Incluir sugerencia de maquillaje'), findsOneWidget);
         final interruptor = find.byKey(const ValueKey('incluir-maquillaje'));
         expect(interruptor, findsOneWidget);
-        expect(tester.widget<SwitchListTile>(interruptor).value, isFalse);
+        // TASK-150: el interruptor vive dentro de StyleMateToggleRow, que
+        // envuelve el SwitchListTile; la clave se conserva en el call site.
+        SwitchListTile switchDe(Finder fila) => tester.widget<SwitchListTile>(
+          find.descendant(of: fila, matching: find.byType(SwitchListTile)),
+        );
+        expect(switchDe(interruptor).value, isFalse);
 
         await tester.ensureVisible(interruptor);
         await tester.tap(interruptor);
         await tester.pumpAndSettle();
         expect(vm.incluirMaquillaje, isTrue);
-        expect(tester.widget<SwitchListTile>(interruptor).value, isTrue);
+        expect(switchDe(interruptor).value, isTrue);
         expect(vm.incluirAccesorios, isFalse);
         expect(vm.incluirCartera, isFalse);
         expect(vm.contexto.toPayload()['incluirMaquillaje'], isTrue);

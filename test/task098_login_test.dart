@@ -95,7 +95,8 @@ void main() {
 
       expect(find.byType(StyleMateLogo), findsOneWidget);
       expect(find.bySemanticsLabel('StyleMate'), findsOneWidget);
-      expect(find.text('Bienvenida a StyleMate'), findsOneWidget);
+      // TASK-098 R07: la bienvenida redundante se eliminó del diseño aprobado.
+      expect(find.text('Bienvenida a StyleMate'), findsNothing);
       expect(find.text('Tu estilo empieza aquí'), findsOneWidget);
       expect(
         find.text(
@@ -286,7 +287,8 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.byType(SingleChildScrollView), findsOneWidget);
-      expect(find.text('Bienvenida a StyleMate'), findsOneWidget);
+      // TASK-098 R07: la bienvenida redundante se eliminó del diseño aprobado.
+      expect(find.text('Bienvenida a StyleMate'), findsNothing);
       expect(find.text('Tu estilo empieza aquí'), findsOneWidget);
       expect(
         find.text(

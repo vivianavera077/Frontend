@@ -15,6 +15,7 @@ class StyleMateField extends StatelessWidget {
     this.icon,
     this.suffixIcon,
     this.optional = false,
+    this.showMarker = true,
     this.obscureText = false,
     this.enabled = true,
     this.keyboardType,
@@ -45,6 +46,9 @@ class StyleMateField extends StatelessWidget {
   final IconData? icon;
   final Widget? suffixIcon;
   final bool optional;
+
+  /// Si es `false`, no añade «(opcional)» ni «*» tras la etiqueta.
+  final bool showMarker;
   final bool obscureText;
   final bool enabled;
   final TextInputType? keyboardType;
@@ -77,19 +81,20 @@ class StyleMateField extends StatelessWidget {
             TextSpan(
               children: <InlineSpan>[
                 TextSpan(text: label),
-                if (optional)
-                  const TextSpan(
-                    text: ' (opcional)',
-                    style: TextStyle(fontWeight: FontWeight.w500),
-                  )
-                else
-                  const TextSpan(
-                    text: ' *',
-                    style: TextStyle(
-                      color: StyleMateColors.textSecondary,
-                      fontWeight: FontWeight.w600,
+                if (showMarker)
+                  if (optional)
+                    const TextSpan(
+                      text: ' (opcional)',
+                      style: TextStyle(fontWeight: FontWeight.w500),
+                    )
+                  else
+                    const TextSpan(
+                      text: ' *',
+                      style: TextStyle(
+                        color: StyleMateColors.textSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
               ],
             ),
             style: theme.textTheme.titleSmall?.copyWith(

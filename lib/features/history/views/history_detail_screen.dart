@@ -1,10 +1,11 @@
-// TASK-009: `flutter.Icons` evita el glifo incorrecto de `material_ui`.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' as flutter show Icons;
 import 'package:material_ui/material_ui.dart';
-import 'package:stylemate/core/constants/stylemate_constants.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
-import 'package:stylemate/features/auth/widgets/auth_header.dart';
+import 'package:stylemate/core/widgets/stylemate_error_state.dart';
+import 'package:stylemate/core/widgets/stylemate_header.dart';
+import 'package:stylemate/core/widgets/stylemate_loading.dart';
+import 'package:stylemate/core/widgets/stylemate_screen.dart';
 import 'package:stylemate/features/history/data/history_service.dart';
 import 'package:stylemate/features/history/models/history_models.dart';
 import 'package:stylemate/features/history/view_models/historial_view_model.dart';
@@ -70,8 +71,6 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
     _resolverFotosMaquillaje();
   }
 
-  /// Resuelve las fotos de los productos citados en la instantánea. Un fallo
-  /// conserva el color de reserva; la instantánea no se reescribe.
   Future<void> _resolverFotosMaquillaje() async {
     final resolver = widget.resolverFotoMaquillaje;
     final productos = widget.detailViewModel.detalle?.maquillaje?.productos;
@@ -120,8 +119,6 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
     }
     final civil = FechaCivil.aTexto(fecha);
     if (FechaCivil.esFutura(civil, hoy: hoy)) {
-      // El selector ya limita `lastDate`; esta guarda cubre reintentos y
-      // cualquier inyección externa. El botón no envía nada.
       setState(() => _avisoLocal = HistoryMessages.fechaFutura);
       return;
     }
@@ -187,66 +184,61 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final vm = widget.detailViewModel;
-    return Scaffold(
-      backgroundColor: StyleMateTheme.complementary,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: StyleMateConstants.appMaxWidth.toDouble(),
-            ),
-            child: SingleChildScrollView(
-              key: const ValueKey<String>('detalle-historial-scroll'),
-              padding: const EdgeInsets.fromLTRB(8, 16, 16, 32),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Semantics(
-                      button: true,
-                      label: 'Volver al historial',
-                      child: SizedBox(
-                        width: 48,
-                        height: 48,
-                        child: IconButton(
-                          key: const ValueKey('volver-historial'),
-                          tooltip: 'Volver al historial',
-                          icon: const Icon(
-                            flutter.Icons.arrow_back,
-                            color: StyleMateTheme.primary,
-                          ),
-                          onPressed: widget.onVolver,
-                        ),
-                      ),
-                    ),
+    return StyleMateScreen(
+      appBar: null,
+      padding: const EdgeInsets.fromLTRB(8, 16, 16, 32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Semantics(
+              button: true,
+              label: 'Volver al historial',
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: IconButton(
+                  key: const ValueKey('volver-historial'),
+                  tooltip: 'Volver al historial',
+                  icon: const Icon(
+                    flutter.Icons.arrow_back,
+                    color: StyleMateTheme.primary,
                   ),
-                  const Padding(
-                    padding: EdgeInsets.only(left: 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        SizedBox(height: 4),
-                        StyleMateHeader(
-                          kicker: 'Historial / Detalle',
-                          title: 'Detalle del outfit',
-                          subtitle: '',
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  _avisos(),
-                  switch (vm.estado) {
-                    EstadoDetalleHistorial.cargando => _cargando(),
-                    EstadoDetalleHistorial.error => _error(),
-                    EstadoDetalleHistorial.listo => _contenido(vm.detalle!),
-                  },
-                ],
+                  onPressed: widget.onVolver,
+                ),
               ),
             ),
           ),
-        ),
+          const Padding(
+            padding: EdgeInsets.only(left: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(height: 4),
+                StyleMateHeader(
+                  kicker: 'Historial / Detalle',
+                  title: 'Detalle del outfit',
+                  subtitle: '',
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          _avisos(),
+          switch (vm.estado) {
+            EstadoDetalleHistorial.cargando => StyleMateLoading(
+              message: 'Estamos cargando el detalle…',
+            ),
+            EstadoDetalleHistorial.error => StyleMateErrorState(
+              message:
+                  widget.detailViewModel.mensajeError ??
+                  'No pudimos cargar el detalle.',
+              onRetry: () => widget.detailViewModel.cargar(widget.outfitId),
+            ),
+            EstadoDetalleHistorial.listo => _contenido(vm.detalle!),
+          },
+        ],
       ),
     );
   }
@@ -257,74 +249,31 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_avisoLocal != null)
-          HistorialFranja(texto: _avisoLocal!, icono: Icons.event_busy),
+          HistorialFranja(texto: _avisoLocal!, icono: flutter.Icons.event_busy),
         if (compartido.aviso != null)
           HistorialFranja(
             texto: compartido.aviso!,
-            icono: Icons.check_circle_outline,
+            icono: flutter.Icons.check_circle_outline,
             etiquetaAccion: 'Entendido',
             onAccion: compartido.descartarAviso,
           ),
         if (compartido.avisoRepeticion != null)
           HistorialFranja(
             texto: compartido.avisoRepeticion!,
-            icono: Icons.history,
+            icono: flutter.Icons.history,
             etiquetaAccion: 'Entendido',
             onAccion: compartido.descartarAvisoRepeticion,
+            compacta: true,
           ),
         if (compartido.claveConError == _claveAccion &&
             compartido.mensajeErrorAccion != null)
           HistorialFranja(
             texto: compartido.mensajeErrorAccion!,
-            icono: Icons.error_outline,
+            icono: flutter.Icons.error_outline,
             etiquetaAccion: 'Reintentar',
             onAccion: _reintentar,
           ),
       ],
-    );
-  }
-
-  Widget _cargando() {
-    return Semantics(
-      liveRegion: true,
-      label: 'Estamos cargando el detalle…',
-      child: const Text(
-        'Estamos cargando el detalle…',
-        style: TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
-          color: StyleMateTheme.contrast,
-        ),
-      ),
-    );
-  }
-
-  Widget _error() {
-    return Semantics(
-      liveRegion: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          HistorialFranja(
-            texto:
-                widget.detailViewModel.mensajeError ??
-                'No pudimos cargar el detalle.',
-            icono: Icons.error_outline,
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: StyleMateConstants.buttonHeight,
-            child: FilledButton(
-              key: const ValueKey('reintentar-detalle'),
-              onPressed: () => widget.detailViewModel.cargar(widget.outfitId),
-              style: FilledButton.styleFrom(
-                backgroundColor: StyleMateTheme.primary,
-              ),
-              child: const Text('Reintentar'),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -434,7 +383,6 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
         const _TituloBloque(titulo: 'Fechas'),
         const SizedBox(height: 6),
         Semantics(
-          // TASK-085: sin fecha real se muestra un texto sobrio, sin «el/de».
           label: detalle.tieneFechaCreacion
               ? 'Creado: ${detalle.fechaCreacionLegible}'
               : 'Fecha no disponible',
@@ -474,18 +422,16 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
             ),
           ),
         const SizedBox(height: 20),
-        // Planificar y marcar como usado siguen siendo acciones distintas y
-        // ambas disponibles: una planificación previa no bloquea la siguiente.
         HistorialFilaBoton(
           clave: 'planificar-detalle',
           etiqueta: 'Planificar fecha',
-          icono: Icons.calendar_month,
+          icono: flutter.Icons.calendar_month,
           onPressed: () => _planificar(),
         ),
         HistorialFilaBoton(
           clave: 'marcar-usado-detalle',
           etiqueta: 'Marcar como usado',
-          icono: Icons.check_circle_outline,
+          icono: flutter.Icons.check_circle_outline,
           onPressed: () => _marcarComoUsado(),
         ),
       ],
@@ -514,8 +460,6 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             HistorialMiniatura(
-              // TASK-085: se prefiere la URL firmada resuelta por el adaptador
-              // del detalle antes que la instantánea del armario.
               foto:
                   widget.detailViewModel.detalle?.fotoUrlDe(item.garmentId) ??
                   widget.viewModel.fotoDe(item.garmentId),

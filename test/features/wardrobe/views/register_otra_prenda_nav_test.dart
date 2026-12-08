@@ -67,9 +67,17 @@ class _Galeria extends StatelessWidget {
   );
 }
 
+/// TASK-125: el guardado ocurre en la misma pantalla del registro.
+Future<void> irAGuardar(WidgetTester tester) async {
+  await tester.ensureVisible(
+    find.byKey(const ValueKey<String>('register-guardar')),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
-  testWidgets('«Registrar otra prenda» abre cámara/galería y sustituye la ruta '
-      'por un formulario limpio', (tester) async {
+  testWidgets('«Registrar otra prenda» abre cámara/galería directamente y '
+      'sustituye la ruta por un formulario limpio', (tester) async {
     tester.view.physicalSize = const Size(1200, 4200);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() {
@@ -118,21 +126,26 @@ void main() {
     });
 
     // Guardar primero para llegar al estado de éxito.
-    await tester.tap(find.text('Blusas y tops'));
+    final categoria = find.text('Blusas y tops');
+    await tester.ensureVisible(categoria);
+    await tester.tap(categoria);
     await tester.pumpAndSettle();
+    await irAGuardar(tester);
     await tester.tap(find.byKey(const ValueKey<String>('register-guardar')));
     await tester.pumpAndSettle();
     expect(primero.status, RegisterState.exito);
 
+    // «Añadir otra prenda»: no hay hoja intermedia; se abre directamente
+    // cámara o galería como opciones dentro del flujo.
     await tester.tap(
       find.byKey(const ValueKey<String>('register-otra-prenda')),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Tomar una foto'), findsOneWidget);
-    expect(find.text('Elegir de la galería'), findsOneWidget);
+    expect(find.text('Cámara'), findsOneWidget);
+    expect(find.text('Galería'), findsOneWidget);
 
-    await tester.tap(find.text('Elegir de la galería'));
+    await tester.tap(find.text('Galería'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey<String>('elegir-foto')), findsOneWidget);
 

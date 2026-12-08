@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:stylemate/core/theme/stylemate_colors.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
 import 'package:stylemate/data/models/auth_models.dart';
 import 'package:stylemate/data/repositories/auth_repository.dart';
@@ -69,6 +70,18 @@ void main() {
       expect(fields[1].optional, isFalse);
 
       expect(find.text('¿Ya tienes cuenta? Inicia sesión'), findsOneWidget);
+    });
+
+    testWidgets('usa el fondo claro del inicio de sesión, no negro', (
+      tester,
+    ) async {
+      await pumpRegister(tester);
+
+      final Scaffold registro = tester.widget<Scaffold>(
+        find.byType(Scaffold).first,
+      );
+      expect(registro.backgroundColor, StyleMateColors.surfaceEditorial);
+      expect(registro.backgroundColor, isNot(Colors.black));
     });
 
     testWidgets('la casilla de términos no está premarcada', (tester) async {

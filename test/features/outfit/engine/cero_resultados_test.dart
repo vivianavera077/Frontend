@@ -161,6 +161,7 @@ void main() {
           ),
         ),
       ];
+      final titulos = <String>{};
       for (final caso in casos) {
         // Root distinto entre casos: si no, Flutter reutiliza el State de P19
         // y no vuelve a llamar a `generar()` para el siguiente ViewModel.
@@ -169,21 +170,26 @@ void main() {
         await tester.pumpWidget(_app(caso.value));
         await tester.pumpAndSettle();
 
-        expect(
-          find.byKey(ValueKey<String>('cero-${caso.key}')),
-          findsOneWidget,
-        );
-        expect(find.text('Ir a Mi armario'), findsOneWidget);
+        // P19 vigente: el bloque de cero resultados muestra el motivo
+        // diferenciado y ofrece regenerar; accesos y preferencias viven en el
+        // pie de la pantalla.
+        final estado = caso.key == 'esenciales'
+            ? EstadoGeneracion.insuficiente
+            : EstadoGeneracion.sinCoincidencias;
+        final cero = clasificarCeroResultado(caso.value.contexto, estado);
+        titulos.add(cero.titulo);
+        expect(find.text(cero.titulo), findsOneWidget);
+        expect(find.text('Generar nuevas opciones'), findsOneWidget);
         expect(find.text('Editar selección'), findsOneWidget);
+        expect(find.text('Volver al armario'), findsOneWidget);
         expect(
-          find.byKey(const ValueKey('preferencias-opcionales')),
+          find.byKey(const ValueKey('buscar-con-opcionales')),
           findsOneWidget,
         );
-        expect(find.byKey(const ValueKey('pref-estilo')), findsOneWidget);
-        expect(find.byKey(const ValueKey('pref-color')), findsOneWidget);
-        expect(find.byKey(const ValueKey('pref-complementos')), findsOneWidget);
         expect(caso.value.propuestas, isEmpty);
       }
+      // Los tres motivos siguen siendo distintos entre sí.
+      expect(titulos, hasLength(3));
     });
 
     testWidgets(
@@ -205,34 +211,27 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final contextoAntes = find.textContaining('Tu selección sigue siendo:');
-        expect(contextoAntes, findsOneWidget);
-        final textoAntes = tester.widget<Text>(contextoAntes).data;
+        // El resumen de la cabecera es la selección vigente visible.
+        final resumen = find.textContaining('Calzado:');
+        expect(resumen, findsOneWidget);
+        final textoAntes = tester.widget<Text>(resumen).data;
 
-        final interruptor = find.byKey(const ValueKey('pref-estilo'));
-        await tester.ensureVisible(interruptor);
+        final ajustar = find.byKey(const ValueKey('buscar-con-opcionales'));
+        await tester.ensureVisible(ajustar);
         await tester.pumpAndSettle();
-        await tester.tap(interruptor);
-        await tester.pumpAndSettle();
-        expect(tester.widget<SwitchListTile>(interruptor).value, isTrue);
-
-        final buscar = find.byKey(const ValueKey('buscar-opcionales'));
-        await tester.ensureVisible(buscar);
-        await tester.pumpAndSettle();
-        await tester.tap(buscar);
+        await tester.tap(ajustar);
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const ValueKey('nota-opcionales')), findsOneWidget);
-        expect(vm.propuestas, isEmpty);
-        expect(vm.estado, EstadoResultados.sinCoincidencias);
-        expect(engine.llamadas, 1);
-        expect(tester.widget<Text>(contextoAntes).data, textoAntes);
         expect(
           find.textContaining('No mostramos conjuntos de relleno'),
           findsOneWidget,
         );
+        expect(vm.propuestas, isEmpty);
+        expect(vm.estado, EstadoResultados.sinCoincidencias);
+        expect(engine.llamadas, 1);
+        expect(tester.widget<Text>(resumen).data, textoAntes);
 
-        final armario = find.byKey(const ValueKey('ir-mi-armario'));
+        final armario = find.text('Volver al armario');
         await tester.ensureVisible(armario);
         await tester.pumpAndSettle();
         await tester.tap(armario);

@@ -45,6 +45,7 @@ class StyleMateCatalogChip extends StatelessWidget {
               softWrap: true,
               overflow: TextOverflow.visible,
               style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                fontSize: 14,
                 color: enabled
                     ? StyleMateTheme.contrast
                     : StyleMateTheme.disabledForeground,
@@ -60,8 +61,12 @@ class StyleMateCatalogChip extends StatelessWidget {
             disabledColor: StyleMateTheme.disabledBackground,
             selectedColor: StyleMateTheme.secondary,
             side: BorderSide(
-              color: !enabled ? StyleMateTheme.line : StyleMateTheme.primary,
-              width: selected ? 2 : 1,
+              color: !enabled
+                  ? StyleMateTheme.line
+                  : selected
+                  ? const Color(0xFFB39DDB)
+                  : StyleMateTheme.line,
+              width: selected ? 1.5 : 1,
             ),
             labelPadding: const EdgeInsets.symmetric(
               horizontal: 12,

@@ -261,6 +261,14 @@ class OutfitResultsViewModel extends ChangeNotifier {
   bool _inventarioCambio = false;
   bool _disposed = false;
 
+  /// TASK-146/153: prenda cambiada manualmente que debe conservarse al generar
+  /// nuevas combinaciones. `null` cuando no hay cambio manual vigente.
+  String? _prendaFijadaId;
+
+  /// TASK-153: firmas ya mostradas para no repetir combinaciones al pedir
+  /// «Otra propuesta» o «Combinar conservando».
+  final Set<String> _vistas = <String>{};
+
   // TASK-020: mejora opcional. `null` significa «no hay sugerencias del
   // asistente»; el conjunto determinista visible nunca se sustituye por ella.
   AgentRecommendation? _recomendacionIA;
@@ -328,6 +336,14 @@ class OutfitResultsViewModel extends ChangeNotifier {
 
   /// RF-319: aviso del último intento de sustitución, listo para un liveRegion.
   String? get avisoCambio => _avisoCambio;
+
+  /// TASK-146: prenda cambiada manualmente que se conserva en las siguientes
+  /// combinaciones; `null` si no hay un cambio manual vigente.
+  String? get prendaFijadaId => _prendaFijadaId;
+
+  /// Etiqueta legible de la prenda fijada, sin IDs técnicos.
+  String? get etiquetaPrendaFijada =>
+      _prendaFijadaId == null ? null : etiquetaDe(_prendaFijadaId!);
 
   /// Contrato v6 §3: «Restablecer» solo se ofrece cuando la propuesta visible
   /// fue modificada con «Cambiar» o «Quitar».
@@ -1142,14 +1158,32 @@ class OutfitResultsViewModel extends ChangeNotifier {
   OutfitProposal? get propuestaActual =>
       propuestas.isEmpty ? null : propuestas[_indiceAlternativa];
 
-  /// RF-313: avanza al siguiente elemento de la lista ya calculada. No marcas
-  /// usos, no guarda, no planifica y no consulta datos nuevos.
+  /// RF-313/TASK-153: «Otra propuesta» regenera un outfit COMPLETO distinto
+  /// del visible, sin repetir firmas ya vistas y respetando la prenda
+  /// conservada si existe. No marca usos, no guarda y no planifica.
   void siguiente() {
-    if (agotado) {
+    final generado = _engine.generarOpcionesNuevas(
+      _contexto,
+      semilla: _semilla,
+      prendaFijadaId: _prendaFijadaId,
+      excluir: _vistas,
+      referencia: propuestaActual,
+    );
+    if (generado.outfits.isEmpty) {
+      _avisoCambio = generado.explicacion;
+      _emit();
       return;
     }
-    _indiceAlternativa++;
-    _avisoCambio = null;
+    final nueva = generado.outfits.first;
+    _vistas.add(OutfitEngine.firmaCompleta(nueva));
+    _resultado = GenerationResult(
+      outfits: <OutfitProposal>[nueva],
+      estado: generado.estado,
+      explicacion: generado.explicacion,
+    );
+    _indiceAlternativa = 0;
+    _avisoCambio = 'Regenerar outfit';
+    _invalidarAlternativas();
     _emit();
   }
 
@@ -1187,6 +1221,11 @@ class OutfitResultsViewModel extends ChangeNotifier {
     );
     _avisoCambio = cambio.aviso;
     _hayCambios = true;
+    if (cambio.sustituido) {
+      // TASK-146: la prenda cambiada manualmente se conserva al recombinar.
+      _prendaFijadaId = cambio.propuesta.itemEn(rol, posicion ?? 0)?.garmentId;
+      _vistas.add(OutfitEngine.firmaCompleta(cambio.propuesta));
+    }
     _invalidarAlternativas();
     _emit();
   }
@@ -1243,6 +1282,9 @@ class OutfitResultsViewModel extends ChangeNotifier {
         ? 'Accesorio quitado de esta propuesta. Tu prenda sigue en tu armario.'
         : 'Cartera quitada de esta propuesta. Tu prenda sigue en tu armario.';
     _hayCambios = true;
+    if (_prendaFijadaId == item.garmentId) {
+      _prendaFijadaId = null;
+    }
     _invalidarAlternativas();
     _emit();
     return true;
@@ -1329,6 +1371,9 @@ class OutfitResultsViewModel extends ChangeNotifier {
     );
     _avisoCambio = cambio.aviso;
     _hayCambios = true;
+    // TASK-146: la prenda elegida manualmente se conserva al recombinar.
+    _prendaFijadaId = prendaId;
+    _vistas.add(OutfitEngine.firmaCompleta(cambio.propuesta));
     _invalidarAlternativas();
     _emit();
     return true;
@@ -1665,10 +1710,18 @@ class OutfitResultsViewModel extends ChangeNotifier {
       _emit();
       return;
     }
-    final generado = _engine.generate(_contexto, semilla: _semilla);
+    final fijada = _prendaFijadaId;
+    final generado = fijada == null
+        ? _engine.generate(_contexto, semilla: _semilla)
+        : _engine.generarConservando(
+            _contexto,
+            prendaFijadaId: fijada,
+            semilla: _semilla,
+          );
     _resultado = generado;
     _resultadoOriginal = generado;
     _hayCambios = false;
+    _vistas.addAll(generado.outfits.map(OutfitEngine.firmaCompleta));
     _estado = switch (generado.estado) {
       EstadoGeneracion.listo => EstadoResultados.listo,
       EstadoGeneracion.insuficiente => EstadoResultados.insuficiente,
@@ -1713,6 +1766,8 @@ class OutfitResultsViewModel extends ChangeNotifier {
     _indiceAlternativa = 0;
     _hayCambios = false;
     _avisoCambio = null;
+    // TASK-146: al volver al look original se suelta la prenda fijada.
+    _prendaFijadaId = null;
     _invalidarAlternativas();
     _emit();
   }
@@ -1747,6 +1802,47 @@ class OutfitResultsViewModel extends ChangeNotifier {
     );
     _reconstruirInventario();
     await generar();
+  }
+
+  /// TASK-153: genera una combinación nueva conservando la prenda marcada y
+  /// variando todo lo demás. Cada llamada excluye las ya vistas, así que se
+  /// puede usar varias veces hasta agotar las combinaciones disponibles.
+  Future<void> generarConservandoPrendaFijada() async {
+    final fijada = _prendaFijadaId;
+    if (fijada == null || _resultado == null) {
+      return;
+    }
+    _estado = EstadoResultados.cargando;
+    _avisoCambio = null;
+    _emit();
+    await Future<void>.delayed(Duration.zero);
+    if (_disposed) {
+      return;
+    }
+    final generado = _engine.generarOpcionesNuevas(
+      _contexto,
+      prendaFijadaId: fijada,
+      semilla: _semilla,
+      excluir: _vistas,
+      referencia: propuestaActual,
+    );
+    _estado = EstadoResultados.listo;
+    if (generado.outfits.isEmpty) {
+      _avisoCambio = generado.explicacion;
+      _emit();
+      return;
+    }
+    final nueva = generado.outfits.first;
+    _vistas.add(OutfitEngine.firmaCompleta(nueva));
+    _resultado = GenerationResult(
+      outfits: <OutfitProposal>[nueva],
+      estado: generado.estado,
+      explicacion: generado.explicacion,
+    );
+    _indiceAlternativa = 0;
+    _hayCambios = true;
+    _invalidarAlternativas();
+    _emit();
   }
 
   List<Garment> _elegiblesActuales() {

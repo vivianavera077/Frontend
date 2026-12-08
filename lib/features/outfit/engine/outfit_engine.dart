@@ -42,6 +42,18 @@ const String motivoPiezaNoDisponible =
 const String motivoAnclaNoDisponible =
     'Tu prenda principal ya no está disponible. No hicimos cambios.';
 
+/// TASK-146: la prenda cambiada manualmente no se puede conservar.
+const String mensajePrendaFijadaNoDisponible =
+    'La prenda que quieres conservar ya no está disponible. Elige otra o '
+    'vuelve al outfit anterior.';
+const String mensajePrendaFijadaSinCategoria =
+    'La prenda que quieres conservar no tiene una categoría que podamos '
+    'combinar.';
+
+/// TASK-153: ya no quedan combinaciones nuevas que ofrecer.
+const String mensajeSinCombinacionesNuevas =
+    'No hay más combinaciones nuevas con tu selección.';
+
 /// Capas que el motor añade después de la estructura base; el ancla también
 /// puede ocuparlas y entonces se fija antes de cualquier selección genérica.
 const Set<RolPrenda> _rolesOpcionales = <RolPrenda>{
@@ -74,7 +86,134 @@ class OutfitEngine {
     ].join('|'),
   );
 
-  GenerationResult generate(OutfitContext contexto, {int semilla = 1}) {
+  GenerationResult generate(OutfitContext contexto, {int semilla = 1}) =>
+      _generar(contexto, semilla: semilla);
+
+  /// TASK-146: nuevas combinaciones conservando [prendaFijadaId] (la prenda
+  /// cambiada manualmente) y variando el resto. Misma semilla y mismas reglas
+  /// duras; la firma pública de [generate] no cambia.
+  GenerationResult generarConservando(
+    OutfitContext contexto, {
+    required String prendaFijadaId,
+    int semilla = 1,
+  }) => _generar(contexto, semilla: semilla, prendaFijadaId: prendaFijadaId);
+
+  /// TASK-153: firma completa de una propuesta (rol, ID y posición). Dos
+  /// propuestas con la misma firma son la misma combinación y no deben
+  /// repetirse entre usos de «Otra propuesta» o «Combinar conservando».
+  static String firmaCompleta(OutfitProposal propuesta) => propuesta.items
+      .map((item) => '${item.rol.name}:${item.garmentId}@${item.posicion}')
+      .join('|');
+
+  /// TASK-153: cuántos roles principales cambian respecto de [referencia].
+  static int cambiosPrincipales(
+    OutfitProposal propuesta,
+    OutfitProposal referencia,
+  ) {
+    var cambios = 0;
+    for (final rol in _rolesPrincipales) {
+      if (propuesta.roles[rol] != referencia.roles[rol]) {
+        cambios++;
+      }
+    }
+    return cambios;
+  }
+
+  /// TASK-153: cambios totales por hueco (rol+posición), contando también las
+  /// piezas que desaparecen respecto de [referencia].
+  static int cambiosRespecto(
+    OutfitProposal propuesta,
+    OutfitProposal referencia,
+  ) {
+    String clave(ItemPropuesta item) => '${item.rol.name}@${item.posicion}';
+    final previos = <String, String>{
+      for (final item in referencia.items) clave(item): item.garmentId,
+    };
+    final actuales = <String, String>{
+      for (final item in propuesta.items) clave(item): item.garmentId,
+    };
+    var cambios = 0;
+    for (final entrada in previos.entries) {
+      if (actuales[entrada.key] != entrada.value) {
+        cambios++;
+      }
+    }
+    for (final entrada in actuales.entries) {
+      if (!previos.containsKey(entrada.key)) {
+        cambios++;
+      }
+    }
+    return cambios;
+  }
+
+  /// TASK-153: nuevas combinaciones completas, sin repetir las firmas de
+  /// [excluir] y priorizando las que más cambian respecto de [referencia].
+  ///
+  /// Prueba varias semillas derivadas de [semilla], por lo que el mismo estado
+  /// produce siempre las mismas opciones. Con [prendaFijadaId] conserva esa
+  /// prenda y varía el resto; sin él regenera el outfit completo.
+  GenerationResult generarOpcionesNuevas(
+    OutfitContext contexto, {
+    int semilla = 1,
+    String? prendaFijadaId,
+    Set<String> excluir = const <String>{},
+    OutfitProposal? referencia,
+    int intentos = 8,
+  }) {
+    final vistos = <String>{...excluir};
+    final candidatos = <OutfitProposal>[];
+    for (var intento = 0; intento < intentos; intento++) {
+      final resultado = _generar(
+        contexto,
+        semilla: semilla + intento * 97,
+        prendaFijadaId: prendaFijadaId,
+      );
+      for (final propuesta in resultado.outfits) {
+        if (vistos.add(firmaCompleta(propuesta))) {
+          candidatos.add(propuesta);
+        }
+      }
+      if (candidatos.length >= _maxPropuestas) {
+        break;
+      }
+    }
+    if (referencia != null) {
+      candidatos.sort((a, b) {
+        final porPrincipal = cambiosPrincipales(
+          b,
+          referencia,
+        ).compareTo(cambiosPrincipales(a, referencia));
+        if (porPrincipal != 0) {
+          return porPrincipal;
+        }
+        final porTotal = cambiosRespecto(
+          b,
+          referencia,
+        ).compareTo(cambiosRespecto(a, referencia));
+        return porTotal != 0
+            ? porTotal
+            : firmaCompleta(a).compareTo(firmaCompleta(b));
+      });
+    }
+    if (candidatos.isEmpty) {
+      return GenerationResult(
+        outfits: const <OutfitProposal>[],
+        estado: EstadoGeneracion.sinCoincidencias,
+        explicacion: mensajeSinCombinacionesNuevas,
+      );
+    }
+    return GenerationResult(
+      outfits: List<OutfitProposal>.unmodifiable(candidatos),
+      estado: EstadoGeneracion.listo,
+      explicacion: 'Nuevas combinaciones con tus prendas disponibles.',
+    );
+  }
+
+  GenerationResult _generar(
+    OutfitContext contexto, {
+    int semilla = 1,
+    String? prendaFijadaId,
+  }) {
     final ocasion = contexto.ocasion;
     final clima = contexto.clima;
 
@@ -108,9 +247,43 @@ class OutfitEngine {
       }
     }
 
+    // TASK-146: prenda cambiada manualmente que debe conservarse al pedir
+    // nuevas combinaciones. Se trata como una segunda pieza fija, además del
+    // ancla, sin tocar `OutfitContext` ni el contrato de la API.
+    Garment? prendaFijada;
+    RolPrenda? rolFijado;
+    final fijadaId = prendaFijadaId?.trim();
+    if (fijadaId != null && fijadaId.isNotEmpty && fijadaId != anclaId) {
+      for (final prenda in <Garment>[
+        ...contexto.prendasElegibles,
+        ...contexto.accesoriosElegibles,
+        ...contexto.carterasElegibles,
+      ]) {
+        if (prenda.id == fijadaId && prenda.activa && prenda.estaDisponible) {
+          prendaFijada = prenda;
+          break;
+        }
+      }
+      if (prendaFijada == null) {
+        return GenerationResult(
+          outfits: const <OutfitProposal>[],
+          estado: EstadoGeneracion.sinCoincidencias,
+          explicacion: mensajePrendaFijadaNoDisponible,
+        );
+      }
+      rolFijado = rolDe(prendaFijada);
+      if (rolFijado == null) {
+        return GenerationResult(
+          outfits: const <OutfitProposal>[],
+          estado: EstadoGeneracion.sinCoincidencias,
+          explicacion: mensajePrendaFijadaSinCategoria,
+        );
+      }
+    }
+
     // RF-216 / RF-309: se reutiliza la función aprobada del armario, sin
     // reimplementar sus etiquetas ni sus reglas de disponibilidad.
-    final faltantes = calcularEsencialesFaltantes(contexto.prendasElegibles);
+    final faltantes = _faltantesEsenciales(contexto.prendasElegibles);
     if (faltantes.isNotEmpty) {
       return GenerationResult(
         outfits: const <OutfitProposal>[],
@@ -284,6 +457,37 @@ class OutfitEngine {
       }
     }
 
+    // TASK-146: la prenda fijada reduce su rol a esa única prenda. Un vestido
+    // fijado ocupa el cuerpo completo y excluye blusa/top y short/pantalón.
+    if (prendaFijada != null) {
+      switch (rolFijado!) {
+        case RolPrenda.superior:
+          top = <Garment>[prendaFijada];
+        case RolPrenda.inferior:
+          final categoriaFijada = _categoria(prendaFijada);
+          if (categoriaFijada == 'pantalones') {
+            pantalones = <Garment>[prendaFijada];
+          } else if (categoriaFijada == 'faldas') {
+            faldas = <Garment>[prendaFijada];
+          } else if (categoriaFijada == 'shorts') {
+            shorts = <Garment>[prendaFijada];
+          }
+        case RolPrenda.vestido:
+          vestidos = <Garment>[prendaFijada];
+          top = const <Garment>[];
+          pantalones = const <Garment>[];
+          faldas = const <Garment>[];
+          shorts = const <Garment>[];
+        case RolPrenda.calzado:
+          zapatos = <Garment>[prendaFijada];
+        case RolPrenda.chaqueta:
+        case RolPrenda.accesorio:
+        case RolPrenda.cartera:
+          // Capas opcionales: se fijan dentro de evaluar().
+          break;
+      }
+    }
+
     final candidatos = <_Candidato>[];
 
     void evaluar(Map<RolPrenda, Garment> base) {
@@ -358,11 +562,37 @@ class OutfitEngine {
           return;
         }
       }
-      // TASK-040/F4: `false` excluye la capa genérica; `true` la exige solo si
-      // una chaqueta real pasa las reglas duras contra la base y el clima;
-      // `null` conserva el comportamiento RF-308 anterior. El ancla, si es
-      // chaqueta, ya se fijó arriba y no se retira por ninguna compuerta.
-      if (rolAncla != RolPrenda.chaqueta && contexto.incluirChaqueta != false) {
+      if (prendaFijada != null) {
+        final rol = rolFijado!;
+        if (_rolesOpcionales.contains(rol)) {
+          if ((rol == RolPrenda.chaqueta || rol == RolPrenda.cartera) &&
+              rolAncla == rol &&
+              ancla!.id != prendaFijada.id) {
+            return;
+          }
+          agregar(
+            prendaFijada,
+            rol,
+            subtipo: rol == RolPrenda.accesorio ? _subtipo(prendaFijada) : null,
+          );
+          if (rol == RolPrenda.chaqueta) {
+            conCapa = true;
+          }
+        } else if (roles[rol]?.id != prendaFijada.id) {
+          return;
+        }
+      }
+      // TASK-146: chaqueta y vestido comparten silueta. Con manga corta o
+      // larga no se añade chaqueta; sin mangas o con tiras sí. Solo se usa la
+      // `subcategoria` disponible: si no declara mangas, no se inventa nada y
+      // se conserva el comportamiento anterior.
+      final vestidoBase = base[RolPrenda.vestido];
+      final permiteChaqueta =
+          vestidoBase == null || _chaquetaPermitidaConVestido(vestidoBase);
+      if (rolAncla != RolPrenda.chaqueta &&
+          rolFijado != RolPrenda.chaqueta &&
+          permiteChaqueta &&
+          contexto.incluirChaqueta != false) {
         final chaqueta = _primeraNoUsada(chaquetas, usados, (prenda) {
           if (contexto.incluirChaqueta == true) {
             return compatible(prenda, RolPrenda.chaqueta);
@@ -710,6 +940,24 @@ class OutfitEngine {
 
   // --- Utilidades puras ----------------------------------------------------
 
+  /// RF-216/RF-308: un vestido cubre parte superior e inferior. La función del
+  /// armario exige una blusa/top aunque exista vestido; aquí se descuenta solo
+  /// ese grupo cuando hay un vestido disponible. La regla del armario no se
+  /// modifica (fuera de esta tarea).
+  static List<String> _faltantesEsenciales(List<Garment> prendas) {
+    final faltantes = calcularEsencialesFaltantes(prendas).toList();
+    final hayVestido = prendas.any(
+      (prenda) =>
+          prenda.activa &&
+          prenda.estaDisponible &&
+          _categoria(prenda) == 'vestidos',
+    );
+    if (hayVestido) {
+      faltantes.remove('parte superior');
+    }
+    return faltantes;
+  }
+
   static String _categoria(Garment prenda) =>
       prenda.categoria.trim().toLowerCase();
 
@@ -769,6 +1017,26 @@ class OutfitEngine {
     'carteras' => RolPrenda.cartera,
     _ => null,
   };
+
+  /// TASK-146: regla de chaqueta con vestido usando solo metadatos reales.
+  ///
+  /// `Garment` no tiene un campo de manga: la única fuente es `subcategoria`.
+  /// «sin mangas», «tiras», «strapless» o «bandeau» permiten chaqueta; si
+  /// menciona manga (corta o larga) no se propone. Sin dato se conserva la
+  /// regla anterior (chaqueta permitida) para no inventar mangas.
+  static bool _chaquetaPermitidaConVestido(Garment vestido) {
+    final sub = MetadataMatcher.normalizar(vestido.subcategoria ?? '');
+    if (sub.isEmpty) {
+      return true;
+    }
+    if (sub.contains('sin manga') ||
+        sub.contains('tiras') ||
+        sub.contains('strapless') ||
+        sub.contains('bandeau')) {
+      return true;
+    }
+    return !sub.contains('manga');
+  }
 
   static String _idEstilo(String? valor) =>
       MetadataMatcher.normalizar(valor ?? '').replaceAll(' ', '_');
@@ -1722,7 +1990,13 @@ ValidacionRecomendacion validarRecomendacionParaUsar({
       (roles.containsKey(RolPrenda.vestido) ||
           (roles.containsKey(RolPrenda.superior) &&
               roles.containsKey(RolPrenda.inferior)));
-  if (!estructuraCompleta) {
+  // TASK-146: el vestido ocupa el cuerpo completo; no se acepta mezclado con
+  // blusa/top ni con short/pantalón/falda.
+  final mezclaVestido =
+      roles.containsKey(RolPrenda.vestido) &&
+      (roles.containsKey(RolPrenda.superior) ||
+          roles.containsKey(RolPrenda.inferior));
+  if (!estructuraCompleta || mezclaVestido) {
     return const ValidacionRecomendacion(
       ResultadoUsarRecomendacion.incompleta,
       vacio,

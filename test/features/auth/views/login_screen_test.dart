@@ -80,7 +80,9 @@ void main() {
     ) async {
       await pumpLogin(tester);
 
-      expect(find.text('Bienvenida a StyleMate'), findsOneWidget);
+      // TASK-098 R07: la bienvenida redundante se eliminó del diseño
+      // aprobado; «Tu estilo empieza aquí» es la única introducción.
+      expect(find.text('Bienvenida a StyleMate'), findsNothing);
       expect(find.text('Tu estilo empieza aquí'), findsOneWidget);
       expect(find.text('Iniciar sesión'), findsOneWidget);
       expect(

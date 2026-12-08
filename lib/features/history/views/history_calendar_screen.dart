@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
-import 'package:stylemate/core/widgets/stylemate_catalog_chip.dart';
 import 'package:stylemate/features/history/data/history_service.dart';
 import 'package:stylemate/features/history/models/history_models.dart';
 import 'package:stylemate/features/history/view_models/historial_view_model.dart';
@@ -10,9 +9,10 @@ import 'package:stylemate/features/history/widgets/history_widgets.dart';
 /// P22 — Calendario mensual y semanal (RF-605/606/607/610/611, CP-39/40/42).
 ///
 /// Fechas civiles locales sin desplazamiento UTC: «hoy» y cada celda se leen de
-/// componentes `year/month/day`. A 320 dp la celda baja a ≈41×48 dp (decisión
-/// ORQ ratificada), compensada con `HitTestBehavior.opaque`, altura 48 y un
-/// panel de día a ancho completo; la vista Semana es la alternativa accesible.
+/// componentes `year/month/day`. El área táctil de cada celda conserva 48 dp de
+/// alto y el ancho máximo disponible por columna (decisión ORQ ratificada),
+/// mientras el cuadro visual se limita a 34×34 dp y queda separado del resto;
+/// la vista Semana sigue siendo la alternativa accesible.
 class HistoryCalendarScreen extends StatefulWidget {
   const HistoryCalendarScreen({
     super.key,
@@ -73,22 +73,6 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
       _periodo = _vista == 0
           ? DateTime(_periodo.year, _periodo.month + delta, 1)
           : DateTime(_periodo.year, _periodo.month, _periodo.day + 7 * delta);
-    });
-  }
-
-  void _cambiarAnio(int delta) {
-    setState(() {
-      final dia = _periodo.day.clamp(1, 28).toInt();
-      _periodo = DateTime(_periodo.year + delta, _periodo.month, dia);
-      if (_vista == 0) _periodo = DateTime(_periodo.year, _periodo.month, 1);
-    });
-  }
-
-  void _irHoy() {
-    final hoy = _hoyEcuador();
-    setState(() {
-      _periodo = _vista == 0 ? _inicioMes(hoy) : _inicioSemana(hoy);
-      _seleccionada = _fecha(hoy);
     });
   }
 
@@ -154,60 +138,63 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
           const Text(
             'Calendario',
             style: TextStyle(
-              fontSize: 17,
+              fontSize: 15,
               fontWeight: FontWeight.w600,
               color: StyleMateTheme.contrast,
             ),
           ),
+          const SizedBox(height: 8),
+          HistorialVistaSelector(
+            vista: _vista,
+            onCambiar: (vista) => setState(() {
+              _vista = vista;
+              _periodo = vista == 0
+                  ? _inicioMes(_periodo)
+                  : _inicioSemana(_periodo);
+            }),
+          ),
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              StyleMateCatalogChip(
-                value: 'calendario-mes',
-                label: 'Mes',
-                selected: _vista == 0,
-                onSelected: (_) => setState(() {
-                  _vista = 0;
-                  _periodo = _inicioMes(_periodo);
-                }),
-              ),
-              StyleMateCatalogChip(
-                value: 'calendario-semana',
-                label: 'Semana',
-                selected: _vista == 1,
-                onSelected: (_) => setState(() {
-                  _vista = 1;
-                  _periodo = _inicioSemana(_periodo);
-                }),
-              ),
-            ],
+          // TASK-129: flecha, mes y días comparten un único recuadro.
+          Container(
+            key: const ValueKey<String>('calendario-marco'),
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
+            decoration: BoxDecoration(
+              color: StyleMateTheme.complementary,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: StyleMateTheme.cardBorder),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _navegacion(),
+                const SizedBox(height: 6),
+                if (vm.estado == EstadoCargaHistorial.cargando &&
+                    vm.outfits.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Semantics(
+                      liveRegion: true,
+                      label: 'Estamos cargando tu calendario…',
+                      child: const Text(
+                        'Estamos cargando tu calendario…',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: StyleMateTheme.contrast,
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  _cuadricula(),
+              ],
+            ),
           ),
           const SizedBox(height: 12),
-          _navegacion(),
+          _leyenda(),
           const SizedBox(height: 12),
-          if (vm.estado == EstadoCargaHistorial.cargando &&
-              vm.outfits.isEmpty) ...[
-            Semantics(
-              liveRegion: true,
-              label: 'Estamos cargando tu calendario…',
-              child: const Text(
-                'Estamos cargando tu calendario…',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: StyleMateTheme.contrast,
-                ),
-              ),
-            ),
-          ] else ...[
-            _cuadricula(),
-            const SizedBox(height: 12),
-            _leyenda(),
-            const SizedBox(height: 12),
-            _panelDelDia(),
-          ],
+          _panelDelDia(),
         ],
       ),
     );
@@ -216,77 +203,57 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
   Widget _navegacion() {
     final anterior = _vista == 0 ? 'Mes anterior' : 'Semana anterior';
     final siguiente = _vista == 0 ? 'Mes siguiente' : 'Semana siguiente';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Row(
       children: [
-        Row(
-          children: [
-            Semantics(
-              button: true,
-              label: anterior,
-              child: SizedBox(
-                width: 48,
-                height: 48,
-                child: IconButton(
-                  key: const ValueKey('calendario-anterior'),
-                  tooltip: anterior,
-                  icon: const Icon(
-                    Icons.chevron_left,
-                    color: StyleMateTheme.primary,
-                  ),
-                  onPressed: () => _cambiarPeriodo(-1),
-                ),
-              ),
+        Semantics(
+          button: true,
+          label: anterior,
+          child: IconButton(
+            key: const ValueKey('calendario-anterior'),
+            tooltip: anterior,
+            iconSize: 20,
+            style: IconButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              padding: EdgeInsets.zero,
             ),
-            Expanded(
-              child: Text(
-                _rotulo,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: StyleMateTheme.contrast,
-                  height: 1.3,
-                ),
-              ),
-            ),
-            Semantics(
-              button: true,
-              label: siguiente,
-              child: SizedBox(
-                width: 48,
-                height: 48,
-                child: IconButton(
-                  key: const ValueKey('calendario-siguiente'),
-                  tooltip: siguiente,
-                  icon: const Icon(
-                    Icons.chevron_right,
-                    color: StyleMateTheme.primary,
-                  ),
-                  onPressed: () => _cambiarPeriodo(1),
-                ),
-              ),
-            ),
-          ],
+            icon: const Icon(Icons.chevron_left, color: StyleMateTheme.primary),
+            onPressed: () => _cambiarPeriodo(-1),
+          ),
         ),
-        Wrap(
-          spacing: 4,
-          runSpacing: 4,
-          alignment: WrapAlignment.center,
-          children: [
-            _botonCompacto('Hoy', _irHoy),
-            _botonCompacto('Año anterior', () => _cambiarAnio(-1)),
-            _botonCompacto('Año siguiente', () => _cambiarAnio(1)),
-          ],
+        Expanded(
+          child: Text(
+            _rotulo,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.3,
+              color: StyleMateTheme.contrast,
+              height: 1.25,
+            ),
+          ),
+        ),
+        Semantics(
+          button: true,
+          label: siguiente,
+          child: IconButton(
+            key: const ValueKey('calendario-siguiente'),
+            tooltip: siguiente,
+            iconSize: 20,
+            style: IconButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              padding: EdgeInsets.zero,
+            ),
+            icon: const Icon(
+              Icons.chevron_right,
+              color: StyleMateTheme.primary,
+            ),
+            onPressed: () => _cambiarPeriodo(1),
+          ),
         ),
       ],
     );
   }
-
-  Widget _botonCompacto(String texto, VoidCallback onPressed) => SizedBox(
-    height: 48,
-    child: TextButton(onPressed: onPressed, child: Text(texto)),
-  );
 
   Widget _cabeceraSemana() => Row(
     children: [
@@ -300,8 +267,9 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
               child: Text(
                 _cabeceras[i],
                 style: const TextStyle(
-                  fontSize: 11,
+                  fontSize: 10.5,
                   fontWeight: FontWeight.w600,
+                  letterSpacing: 1,
                   color: StyleMateTheme.muted,
                 ),
               ),
@@ -369,7 +337,7 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
     final esHoy = texto == hoy;
     final seleccionada = texto == _seleccionada;
     final borde = seleccionada || esHoy
-        ? Border.all(color: StyleMateTheme.primary, width: 2)
+        ? Border.all(color: StyleMateTheme.primary, width: 1.5)
         : Border.all(color: StyleMateTheme.line);
     final etiqueta = entradas.isEmpty
         ? 'Sin eventos'
@@ -378,37 +346,52 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
         : planes > 0
         ? 'Planificado, $planes outfits'
         : 'Usado, $usos outfits';
-    final contenido = Row(
-      mainAxisAlignment: semanal
-          ? MainAxisAlignment.start
-          : MainAxisAlignment.center,
-      children: [
-        if (semanal) ...[
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 96,
-            child: Text(
-              '${dia.day} de ${FechaCivil.meses[dia.month - 1]}',
-              style: const TextStyle(
-                fontSize: 12,
-                color: StyleMateTheme.contrast,
-              ),
+
+    if (semanal) {
+      return Semantics(
+        button: true,
+        selected: seleccionada,
+        label: '${FechaCivil.legible(texto)}. $etiqueta',
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          key: ValueKey<String>('celda-$texto'),
+          onTap: () => _seleccionar(dia),
+          child: Container(
+            height: 48,
+            margin: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(
+              color: seleccionada
+                  ? StyleMateTheme.secondary
+                  : StyleMateTheme.complementary,
+              borderRadius: BorderRadius.circular(12),
+              border: borde,
+            ),
+            child: Row(
+              children: [
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 96,
+                  child: Text(
+                    '${dia.day} de ${FechaCivil.meses[dia.month - 1]}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: StyleMateTheme.contrast,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                IndicadorCalendario(planificados: planes, usados: usos),
+              ],
             ),
           ),
-        ],
-        if (!semanal)
-          Text(
-            '${dia.day}',
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: StyleMateTheme.contrast,
-            ),
-          ),
-        const SizedBox(width: 4),
-        IndicadorCalendario(planificados: planes, usados: usos),
-      ],
-    );
+        ),
+      );
+    }
+
+    // Mes: el área táctil conserva 48 dp de alto y todo el ancho de la
+    // columna; el cuadro visual (máx. 28×28) se centra con separación.
     return Semantics(
       button: true,
       selected: seleccionada,
@@ -417,24 +400,57 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
         behavior: HitTestBehavior.opaque,
         key: ValueKey<String>('celda-$texto'),
         onTap: () => _seleccionar(dia),
-        child: Container(
+        child: SizedBox(
           height: 48,
-          margin: semanal ? const EdgeInsets.only(bottom: 6) : EdgeInsets.zero,
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          alignment: semanal ? Alignment.centerLeft : Alignment.center,
-          decoration: BoxDecoration(
-            color: seleccionada
-                ? StyleMateTheme.secondary
-                : StyleMateTheme.complementary,
-            borderRadius: BorderRadius.circular(semanal ? 12 : 8),
-            border: borde,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: Center(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final lado = constraints.maxWidth > 28
+                      ? 28.0
+                      : constraints.maxWidth;
+                  return Container(
+                    key: ValueKey<String>('cuadro-$texto'),
+                    width: lado,
+                    height: lado,
+                    padding: const EdgeInsets.all(1.5),
+                    decoration: BoxDecoration(
+                      color: seleccionada
+                          ? StyleMateTheme.secondary
+                          : StyleMateTheme.complementary,
+                      borderRadius: BorderRadius.circular(8),
+                      border: borde,
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${dia.day}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: esHoy
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
+                              height: 1.1,
+                              color: StyleMateTheme.contrast,
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          IndicadorCalendario(
+                            planificados: planes,
+                            usados: usos,
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
           ),
-          child: semanal
-              ? contenido
-              : Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [contenido],
-                ),
         ),
       ),
     );
@@ -444,35 +460,42 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
     return Semantics(
       container: true,
       label:
-          'Leyenda: ○ Planificado; ✓ Usado; □ Sin eventos; '
-          'Ambos = ○+✓; Hoy; Ecuador.',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 6,
-            children: [
-              _entradaLeyenda(
-                '○ Planificado',
-                IndicadorCalendario(planificados: 1, usados: 0),
+          'Leyenda: círculo con contorno, Planificado; círculo relleno, '
+          'Usado; cuadrado, Sin eventos.',
+      child: Container(
+        key: const ValueKey<String>('calendario-leyenda'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: StyleMateTheme.surfaceVariant,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: StyleMateTheme.line),
+        ),
+        child: Wrap(
+          spacing: 16,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            _entradaLeyenda(
+              'Planificado',
+              IndicadorCalendario(planificados: 1, usados: 0),
+            ),
+            _entradaLeyenda(
+              'Usado',
+              IndicadorCalendario(planificados: 0, usados: 1),
+            ),
+            _entradaLeyenda(
+              'Sin eventos',
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(2),
+                  border: Border.all(color: StyleMateTheme.muted, width: 1.3),
+                ),
               ),
-              _entradaLeyenda(
-                '✓ Usado',
-                IndicadorCalendario(planificados: 0, usados: 1),
-              ),
-              _entradaLeyenda(
-                '□ Sin eventos',
-                const SizedBox(width: 9, height: 9),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Las fechas se muestran según tu dispositivo.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -484,11 +507,12 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
       mainAxisSize: MainAxisSize.min,
       children: [
         glifo,
-        const SizedBox(width: 4),
+        const SizedBox(width: 6),
         Text(
           texto,
           style: const TextStyle(
-            fontSize: 11,
+            fontSize: 11.5,
+            letterSpacing: 0.15,
             color: StyleMateTheme.muted,
             height: 1.3,
           ),
@@ -496,16 +520,6 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
       ],
     ),
   );
-
-  void _abrirDetalle(String outfitId) {
-    final encontrado = widget.viewModel.outfits.where(
-      (outfit) => outfit.id == outfitId,
-    );
-    final outfit = encontrado.isEmpty
-        ? ResumenOutfitHistorial(id: outfitId, estado: EstadoHistorial.guardado)
-        : encontrado.first;
-    widget.onAbrirDetalle(outfit);
-  }
 
   String _nuevaSolicitud() => DateTime.now().microsecondsSinceEpoch.toString();
 
@@ -707,6 +721,7 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
             icono: Icons.history,
             etiquetaAccion: 'Entendido',
             onAccion: vm.descartarAvisoRepeticion,
+            compacta: true,
           ),
         if (vm.aviso != null && entradas.isNotEmpty)
           HistorialFranja(
@@ -761,7 +776,18 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
     final clave = esPlan
         ? 'plan:${entrada.planId ?? entrada.outfitId}'
         : 'uso:${entrada.eventoId ?? entrada.outfitId}';
-    final miniaturas = entrada.miniaturaIds.take(3).toList(growable: false);
+    // TASK-129: el día planificado muestra todas las prendas del outfit. El
+    // listado de outfits conserva la instantánea completa; la entrada del
+    // calendario solo trae una muestra.
+    final encontrados = vm.outfits.where(
+      (outfit) => outfit.id == entrada.outfitId,
+    );
+    final idsPrenda = esPlan && encontrados.isNotEmpty
+        ? encontrados.first.miniaturaIds
+        : entrada.miniaturaIds;
+    final miniaturas = esPlan
+        ? idsPrenda.toList(growable: false)
+        : idsPrenda.take(3).toList(growable: false);
     return Semantics(
       container: true,
       label:
@@ -782,37 +808,36 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final id in miniaturas) ...[
-                  HistorialMiniatura(
-                    foto: vm.fotoDe(id),
-                    etiqueta: 'Foto de ${vm.etiquetaDe(id)}',
-                    tamano: 28,
-                    disponible: vm.sigueDisponible(id),
-                  ),
-                  const SizedBox(width: 6),
-                ],
                 Expanded(
-                  child: Text(
-                    esPlan ? 'Planificado' : 'Usado',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: esPlan
-                          ? StyleMateTheme.primary
-                          : StyleMateTheme.contrast,
-                      height: 1.3,
-                    ),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final id in miniaturas)
+                        HistorialMiniatura(
+                          foto: vm.fotoDe(id),
+                          etiqueta: 'Foto de ${vm.etiquetaDe(id)}',
+                          tamano: 28,
+                          disponible: vm.sigueDisponible(id),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  esPlan ? 'Planificado' : 'Usado',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: esPlan
+                        ? StyleMateTheme.primary
+                        : StyleMateTheme.contrast,
+                    height: 1.3,
                   ),
                 ),
               ],
-            ),
-            const SizedBox(height: 6),
-            HistorialFilaBoton(
-              clave: 'ver-detalle-dia-${entrada.outfitId}',
-              etiqueta: 'Ver detalle',
-              icono: Icons.chevron_right,
-              onPressed: () => _abrirDetalle(entrada.outfitId),
             ),
             if (esPlan && entrada.planId != null) ...[
               HistorialFilaBoton(

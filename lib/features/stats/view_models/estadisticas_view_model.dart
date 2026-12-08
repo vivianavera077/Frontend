@@ -38,6 +38,7 @@ class EstadisticasViewModel extends ChangeNotifier {
   bool _enCurso = false;
   bool _actualizacionPendiente = false;
   bool _refrescando = false;
+  bool _editandoPersonalizado = false;
   int _solicitud = 0;
   bool _disposed = false;
 
@@ -54,6 +55,10 @@ class EstadisticasViewModel extends ChangeNotifier {
   bool get refrescando => _refrescando;
   bool get datosAnteriores => _datosAnteriores;
   bool get esPersonalizado => _tipo == TipoPeriodoStats.personalizado;
+
+  /// TASK-144: el recuadro de fechas solo está abierto mientras se edita. Al
+  /// aplicar un rango válido se oculta y queda el resumen del periodo.
+  bool get editandoPersonalizado => _editandoPersonalizado;
 
   String? get validacionPersonalizado => ValidadorPeriodoStats.personalizado(
     desde: _desdePersonalizado,
@@ -98,6 +103,7 @@ class EstadisticasViewModel extends ChangeNotifier {
     _datosAnteriores = false;
     _enCurso = false;
     _refrescando = false;
+    _editandoPersonalizado = false;
     _emit();
   }
 
@@ -119,17 +125,27 @@ class EstadisticasViewModel extends ChangeNotifier {
     _tipo = tipo;
     _periodo = PeriodoStats.preset(tipo, hoy: _hoy);
     _mensajeValidacion = null;
+    _editandoPersonalizado = false;
     _emit();
     await _consultar();
   }
 
   /// Tocar «Personalizado» prepara los campos pero NO redibuja cifras hasta
   /// que el rango se aplica, de modo que el periodo visible siga siendo válido.
+  ///
+  /// TASK-144: si el recuadro se había ocultado al aplicar, vuelve a abrirse
+  /// con las fechas vigentes precargadas; la lógica de consulta no cambia.
   void seleccionarPersonalizado() {
-    if (_disposed || _tipo == TipoPeriodoStats.personalizado) {
+    if (_disposed || _editandoPersonalizado) {
       return;
     }
+    if (_tipo != TipoPeriodoStats.personalizado) {
+      _desdePersonalizado = _periodo.desde;
+      _hastaPersonalizado = _periodo.hasta;
+    }
     _tipo = TipoPeriodoStats.personalizado;
+    _editandoPersonalizado = true;
+    _mensajeValidacion = null;
     _emit();
   }
 
@@ -162,6 +178,9 @@ class EstadisticasViewModel extends ChangeNotifier {
       desde: _desdePersonalizado,
       hasta: _hastaPersonalizado,
     );
+    // TASK-144: el rango válido queda resumido; el recuadro se oculta hasta
+    // que la usuaria vuelva a pulsar «Personalizado».
+    _editandoPersonalizado = false;
     _emit();
     await _consultar();
   }

@@ -17,6 +17,7 @@ class StyleMatePhoto extends StatefulWidget {
     this.fit = BoxFit.cover,
     this.cacheWidth = 512,
     this.borderRadius = StyleMateTheme.radiusM12,
+    this.backgroundColor = StyleMateTheme.complementary,
     this.fallback,
     this.onRetry,
     this.retryLabel = 'Reintentar',
@@ -31,6 +32,11 @@ class StyleMatePhoto extends StatefulWidget {
   final BoxFit fit;
   final int cacheWidth;
   final double borderRadius;
+
+  /// Fondo bajo la foto cuando no cubre todo el espacio. Es blanco por
+  /// defecto para que un PNG con transparencia (fondo removido) no se tiña de
+  /// lavanda; las pantallas que necesiten otro tono lo pasan explícitamente.
+  final Color backgroundColor;
   final Widget? fallback;
   final VoidCallback? onRetry;
   final String retryLabel;
@@ -67,7 +73,7 @@ class _StyleMatePhotoState extends State<StyleMatePhoto> {
     String? url,
   }) {
     return ColoredBox(
-      color: StyleMateColors.surfaceVariant,
+      color: widget.backgroundColor,
       child: Semantics(
         container: true,
         label: label,
@@ -130,7 +136,7 @@ class _StyleMatePhotoState extends State<StyleMatePhoto> {
       child: ClipRRect(
         borderRadius: radius,
         child: ColoredBox(
-          color: StyleMateColors.surfaceVariant,
+          color: widget.backgroundColor,
           child: SizedBox.expand(
             child: !hasUrl
                 ? (widget.fallback != null
@@ -152,9 +158,19 @@ class _StyleMatePhotoState extends State<StyleMatePhoto> {
                     fadeInDuration: MediaQuery.disableAnimationsOf(context)
                         ? Duration.zero
                         : StyleMateTheme.motionFast,
-                    placeholder: (_, _) => _integratedPlaceholder(
-                      icon: Icons.hourglass_empty,
+                    // Indicador estático y discreto (sin animación infinita:
+                    // un spinner impediría estabilizar la interfaz en pruebas).
+                    placeholder: (_, _) => Semantics(
                       label: widget.loadingLabel,
+                      child: Center(
+                        child: Icon(
+                          Icons.image_outlined,
+                          size: 22,
+                          color: StyleMateColors.textSecondary.withValues(
+                            alpha: 0.6,
+                          ),
+                        ),
+                      ),
                     ),
                     errorWidget: (_, _, _) => _integratedPlaceholder(
                       icon: Icons.broken_image_outlined,

@@ -147,6 +147,21 @@ void main() {
         expect(vm.form, same(antes));
       });
 
+      test('setColorLibre acepta cualquier texto no vacío con su slug', () {
+        final vm = _buildVm(_RecordingService());
+        addTearDown(vm.dispose);
+
+        vm.setColorLibre('  12345  ');
+        expect(vm.form.color, '12345');
+        expect(vm.form.colorId, '12345');
+        expect(vm.customColorError, isNull);
+
+        // Vacío: no toca el color ya confirmado.
+        vm.setColorLibre('   ');
+        expect(vm.form.color, '12345');
+        expect(vm.form.colorId, '12345');
+      });
+
       test('paleta usa etiqueta legible; limpiarColor quita ambos valores', () {
         final vm = _buildVm(_RecordingService());
         addTearDown(vm.dispose);

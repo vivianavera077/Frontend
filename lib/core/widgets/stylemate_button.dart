@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:stylemate/core/theme/stylemate_colors.dart';
-// `StyleMateTheme` conserva compatibilidad; los colores vienen de `StyleMateColors`.
-import 'package:stylemate/core/theme/stylemate_typography.dart';
+import 'package:stylemate/core/theme/stylemate_theme.dart';
 
 enum StyleMateButtonType {
   primary,
@@ -15,7 +14,11 @@ enum StyleMateButtonType {
 
 typedef StyleMateButtonVariant = StyleMateButtonType;
 
-/// Botón único, accesible y sin doble envío; siempre conserva una etiqueta.
+/// Botón único, accesible, compacto y sin doble envío; siempre conserva una etiqueta.
+///
+/// Familia visual uniforme para acciones principales, secundarias, contextuales,
+/// destructivas, de navegación y de confirmación. Altura mínima 48 dp, radio 12 dp,
+/// área táctil ≥ 48 dp y semántica en español. Nunca usa botones gigantes ni cápsulas ovaladas.
 class StyleMateButton extends StatelessWidget {
   const StyleMateButton({
     super.key,
@@ -34,7 +37,8 @@ class StyleMateButton extends StatelessWidget {
     this.focusNode,
     this.autofocus = false,
     this.expand = false,
-    this.minimumSize = const Size(48, 56),
+    this.hideLabel = false,
+    this.minimumSize = const Size(48, 48),
     this.padding,
     this.textStyle,
     this.backgroundColor,
@@ -57,6 +61,10 @@ class StyleMateButton extends StatelessWidget {
   final FocusNode? focusNode;
   final bool autofocus;
   final bool expand;
+
+  /// Oculta la etiqueta visible y deja solo el icono; la semántica y el
+  /// tooltip conservan el nombre accesible de la acción.
+  final bool hideLabel;
   final Size minimumSize;
   final EdgeInsetsGeometry? padding;
   final TextStyle? textStyle;
@@ -78,16 +86,19 @@ class StyleMateButton extends StatelessWidget {
     final colors = _colors();
     final effectiveTextStyle =
         textStyle ??
-        StyleMateTypography.typeButton.copyWith(color: colors.foreground);
+        const TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          fontFamily: StyleMateTheme.kFontFamily,
+          fontFamilyFallback: StyleMateTheme.fontFamilyFallback,
+        ).copyWith(color: colors.foreground);
 
     Widget button = Semantics(
       container: true,
       button: true,
       enabled: _enabled,
-      // Flutter expone la carga visualmente; no se inventa semántica inexistente.
       label: semanticLabel ?? effectiveLabel,
-      hint:
-          hint ?? (!_enabled && disabledReason != null ? disabledReason : null),
+      hint: hint ?? (!_enabled && disabledReason != null ? disabledReason : null),
       liveRegion: _busy,
       excludeSemantics: true,
       child: SizedBox(
@@ -115,14 +126,16 @@ class StyleMateButton extends StatelessWidget {
                   ),
                   minimumSize: WidgetStatePropertyAll<Size>(minimumSize),
                   padding: WidgetStatePropertyAll<EdgeInsetsGeometry>(
-                    padding ?? EdgeInsets.zero,
+                    padding ??
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   ),
                   shape: WidgetStatePropertyAll<OutlinedBorder>(
                     RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(StyleMateTheme.radiusM12),
                     ),
                   ),
                   tapTargetSize: MaterialTapTargetSize.padded,
+                  elevation: const WidgetStatePropertyAll<double>(0),
                 ),
                 child: _content(
                   effectiveLabel,
@@ -146,11 +159,12 @@ class StyleMateButton extends StatelessWidget {
                   ),
                   minimumSize: WidgetStatePropertyAll<Size>(minimumSize),
                   padding: WidgetStatePropertyAll<EdgeInsetsGeometry>(
-                    padding ?? EdgeInsets.zero,
+                    padding ??
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   ),
                   shape: WidgetStatePropertyAll<OutlinedBorder>(
                     RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(StyleMateTheme.radiusM12),
                     ),
                   ),
                   tapTargetSize: MaterialTapTargetSize.padded,
@@ -165,8 +179,8 @@ class StyleMateButton extends StatelessWidget {
       ),
     );
 
-    if (tooltip != null) {
-      button = Tooltip(message: tooltip!, child: button);
+    if (tooltip != null || hideLabel) {
+      button = Tooltip(message: tooltip ?? label, child: button);
     }
     return button;
   }
@@ -186,7 +200,7 @@ class StyleMateButton extends StatelessWidget {
           )
         else if (icon != null)
           Icon(icon, size: 20, color: color),
-        Text(label, softWrap: true, style: style),
+        if (!hideLabel) Text(label, softWrap: true, style: style),
         if (trailingIcon != null && !_busy)
           Icon(trailingIcon, size: 18, color: color),
       ],
@@ -205,13 +219,13 @@ class StyleMateButton extends StatelessWidget {
       StyleMateButtonType.secondary ||
       StyleMateButtonType.icon => _ButtonColors(
         foreground: StyleMateColors.onActionSecondary,
-        background: StyleMateColors.actionSecondary,
+        background: backgroundColor ?? StyleMateColors.actionSecondary,
         border: borderColor ?? StyleMateColors.actionSecondaryBorder,
       ),
       StyleMateButtonType.contextual => _ButtonColors(
         foreground: StyleMateColors.onContextual,
-        background: backgroundColor ?? StyleMateColors.contextual,
-        border: borderColor ?? StyleMateColors.onContextual,
+        background: Colors.transparent,
+        border: borderColor ?? Colors.transparent,
       ),
       StyleMateButtonType.destructive => _ButtonColors(
         foreground: StyleMateColors.onDestructive,

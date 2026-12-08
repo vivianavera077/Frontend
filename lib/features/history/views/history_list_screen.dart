@@ -1,16 +1,22 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as flutter show Icons;
 import 'package:material_ui/material_ui.dart';
-import 'package:stylemate/core/constants/stylemate_constants.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
+import 'package:stylemate/core/widgets/stylemate_card.dart';
+import 'package:stylemate/core/widgets/stylemate_empty_state.dart';
+import 'package:stylemate/core/widgets/stylemate_error_state.dart';
+import 'package:stylemate/core/widgets/stylemate_loading.dart';
+import 'package:stylemate/core/widgets/stylemate_screen.dart';
 import 'package:stylemate/features/history/models/history_models.dart';
 import 'package:stylemate/features/history/view_models/historial_view_model.dart';
 import 'package:stylemate/features/history/widgets/history_widgets.dart';
-import 'package:stylemate/features/outfit/outfit_routes.dart';
+import 'package:stylemate/features/wardrobe/wardrobe_routes.dart';
 
 /// P21 — Historial de la cuenta autenticada (RF-601/612, CP-37/43).
 ///
-/// Tarjetas compactas con miniaturas reales, fecha de creación, ocasión,
-/// estado literal del contrato, resumen y fechas complementarias. El detalle
-/// se abre dentro de la pestaña Historial, sin ruta paralela a P20.
+/// TASK-129: tarjetas mínimas con miniaturas reales y la fecha breve de
+/// guardado, agrupadas por mes con el mes actual arriba. El detalle se abre
+/// tocando la tarjeta, dentro de la pestaña Historial, sin ruta paralela.
 class HistoryListScreen extends StatelessWidget {
   const HistoryListScreen({
     super.key,
@@ -23,142 +29,47 @@ class HistoryListScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      key: const ValueKey<String>('p21-scroll'),
+    return StyleMateScreen(
+      appBar: null,
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           switch (viewModel.estado) {
-            EstadoCargaHistorial.cargando => _cargando(),
+            EstadoCargaHistorial.cargando => StyleMateLoading(
+              message: 'Estamos cargando tu historial…',
+            ),
             EstadoCargaHistorial.vacio => _vacio(context),
-            EstadoCargaHistorial.error => _error(context),
-            EstadoCargaHistorial.listo => _lista(context),
+            EstadoCargaHistorial.error => StyleMateErrorState(
+              message:
+                  viewModel.mensajeError ?? 'No pudimos cargar tu historial.',
+              onRetry: viewModel.cargar,
+            ),
+            EstadoCargaHistorial.listo => _lista(),
           },
         ],
       ),
     );
   }
 
-  Widget _cargando() {
-    return Semantics(
-      liveRegion: true,
-      label: 'Estamos cargando tu historial…',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'Estamos cargando tu historial…',
-            key: ValueKey<String>('cargando-historial'),
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: StyleMateTheme.contrast,
-            ),
-          ),
-          const SizedBox(height: 18),
-          for (var i = 0; i < 2; i++) ...[
-            Container(
-              key: ValueKey<String>('esqueleto-historial-$i'),
-              height: 92,
-              decoration: BoxDecoration(
-                color: StyleMateTheme.disabledBackground,
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
-        ],
-      ),
-    );
-  }
-
   Widget _vacio(BuildContext context) {
-    return Semantics(
-      liveRegion: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: StyleMateTheme.secondary,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Text(
-              'Todavía no tienes outfits en tu historial.',
-              key: ValueKey<String>('historial-vacio'),
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: StyleMateTheme.contrast,
-                height: 1.4,
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Guarda una propuesta para verla aquí con sus fotos y su estado.',
-            style: TextStyle(fontSize: 12, color: StyleMateTheme.muted),
-          ),
-          const SizedBox(height: 18),
-          SizedBox(
-            height: StyleMateConstants.buttonHeight,
-            child: FilledButton(
-              key: const ValueKey('historial-generar'),
-              onPressed: () =>
-                  Navigator.of(context).pushNamed(OutfitRoutes.generar),
-              style: FilledButton.styleFrom(
-                backgroundColor: StyleMateTheme.primary,
-              ),
-              child: const Text('Generar outfit'),
-            ),
-          ),
-        ],
-      ),
+    return StyleMateEmptyState(
+      title: 'Todavía no tienes outfits en tu historial.',
+      message:
+          'Guarda una propuesta para verla aquí con sus fotos y '
+          'su estado.',
+      icon: flutter.Icons.history,
+      actionLabel: 'Generar outfit',
+      // TASK-149: misma ruta, argumentos y modo que el «+» de Mi armario.
+      onAction: () => Navigator.of(context).pushNamed(WardrobeRoutes.register),
     );
   }
 
-  Widget _error(BuildContext context) {
-    return Semantics(
-      liveRegion: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          HistorialFranja(
-            texto: 'No pudimos cargar tu historial',
-            icono: Icons.error_outline,
-          ),
-          Text(
-            viewModel.mensajeError ?? 'No pudimos cargar tu historial.',
-            style: const TextStyle(
-              fontSize: 12,
-              color: StyleMateTheme.contrast,
-            ),
-          ),
-          const SizedBox(height: 18),
-          SizedBox(
-            height: StyleMateConstants.buttonHeight,
-            child: FilledButton(
-              key: const ValueKey('reintentar-historial'),
-              onPressed: viewModel.cargar,
-              style: FilledButton.styleFrom(
-                backgroundColor: StyleMateTheme.primary,
-              ),
-              child: const Text('Reintentar'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _lista(BuildContext context) {
+  Widget _lista() {
+    final grupos = _gruposPorMes();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // TASK-085: la cabecera «Historial / Tus outfits» ya la dibuja el shell
-        // (TASK-070); repetir el título aquí era un duplicado visual.
         const Text(
           'Guardar conserva el outfit. Planificar y confirmar su uso son '
           'acciones distintas.',
@@ -172,163 +83,136 @@ class HistoryListScreen extends StatelessWidget {
         if (viewModel.aviso != null) ...[
           HistorialFranja(
             texto: viewModel.aviso!,
-            icono: Icons.check_circle_outline,
+            icono: flutter.Icons.check_circle_outline,
             etiquetaAccion: 'Entendido',
             onAccion: viewModel.descartarAviso,
           ),
         ],
-        for (final outfit in viewModel.outfits) ...[
-          _tarjeta(outfit),
-          const SizedBox(height: 14),
+        for (final grupo in grupos) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              grupo.etiqueta,
+              key: ValueKey<String>('mes-${grupo.etiqueta}'),
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: StyleMateTheme.contrast,
+                height: 1.3,
+              ),
+            ),
+          ),
+          for (final outfit in grupo.outfits) ...[
+            _tarjeta(outfit),
+            const SizedBox(height: 12),
+          ],
         ],
       ],
     );
   }
 
-  /// TASK-085: la fecha real se escribe en forma natural («Guardado el 30 de
-  /// noviembre de 2026»). Sin fecha, texto discreto y gramaticalmente correcto:
-  /// nunca «Guardado el fecha no disponible» ni «Outfit del fecha…».
+  /// La fecha real se escribe en forma natural. Sin fecha, texto discreto y
+  /// gramaticalmente correcto: nunca «Guardado el fecha no disponible».
   static String guardadoTexto(ResumenOutfitHistorial outfit) =>
       outfit.tieneFechaCreacion
       ? 'Guardado el ${outfit.fechaCreacionLegible}'
-      : 'Guardado';
+      : 'Sin fecha de guardado';
 
   static String tituloTexto(ResumenOutfitHistorial outfit) =>
       outfit.tieneFechaCreacion
       ? 'Outfit del ${outfit.fechaCreacionLegible}'
       : 'Outfit guardado';
 
+  /// Mes de la instantánea, solo para agrupar: nunca se muestra una fecha
+  /// inventada ni se altera la fecha original de la tarjeta.
+  static DateTime? _mesDe(ResumenOutfitHistorial outfit) {
+    final civil = FechaCivil.desdeTexto(outfit.fechaCreacion);
+    if (civil != null) {
+      return DateTime(civil.year, civil.month);
+    }
+    final texto = outfit.fechaCreacion;
+    if (texto == null) {
+      return null;
+    }
+    final fecha = DateTime.tryParse(texto.trim());
+    return fecha == null ? null : DateTime(fecha.year, fecha.month);
+  }
+
+  List<_GrupoMes> _gruposPorMes() {
+    final porMes = <String, List<ResumenOutfitHistorial>>{};
+    final etiquetas = <String, String>{};
+    final sinFecha = <ResumenOutfitHistorial>[];
+    for (final outfit in viewModel.outfits) {
+      final mes = _mesDe(outfit);
+      if (mes == null) {
+        sinFecha.add(outfit);
+        continue;
+      }
+      final clave = '${mes.year}-${mes.month.toString().padLeft(2, '0')}';
+      (porMes[clave] ??= <ResumenOutfitHistorial>[]).add(outfit);
+      final nombre = FechaCivil.meses[mes.month - 1];
+      etiquetas[clave] =
+          '${nombre[0].toUpperCase()}${nombre.substring(1)} de ${mes.year}';
+    }
+    final hoy = FechaCivil.hoy();
+    final mesActual = '${hoy.year}-${hoy.month.toString().padLeft(2, '0')}';
+    final claves = porMes.keys.toList()
+      ..sort((a, b) {
+        if (a == mesActual) {
+          return -1;
+        }
+        if (b == mesActual) {
+          return 1;
+        }
+        return b.compareTo(a);
+      });
+    return <_GrupoMes>[
+      for (final clave in claves) _GrupoMes(etiquetas[clave]!, porMes[clave]!),
+      if (sinFecha.isNotEmpty) _GrupoMes('Sin fecha', sinFecha),
+    ];
+  }
+
   Widget _tarjeta(ResumenOutfitHistorial outfit) {
     final miniaturas = viewModel.miniaturasDe(outfit);
-    final contexto = viewModel.contextoDe(outfit);
-    return Semantics(
-      container: true,
-      label:
-          '${tituloTexto(outfit)}. '
-          'Estado: ${outfit.estado.etiqueta.toLowerCase()}.',
-      child: Container(
-        key: ValueKey<String>('tarjeta-historial-${outfit.id}'),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: StyleMateTheme.complementary,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: StyleMateTheme.cardBorder),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                for (final id in miniaturas)
-                  HistorialMiniatura(
-                    foto: viewModel.fotoDe(id),
-                    etiqueta: 'Foto de ${viewModel.etiquetaDe(id)}',
-                    disponible: viewModel.sigueDisponible(id),
-                  ),
-                if (outfit.miniaturaIds.length > miniaturas.length)
-                  Text(
-                    'y ${outfit.miniaturaIds.length - miniaturas.length} '
-                    'prendas más',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: StyleMateTheme.muted,
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Text(
-                    tituloTexto(outfit),
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: StyleMateTheme.contrast,
-                      height: 1.3,
-                    ),
-                  ),
+    return StyleMateCard(
+      key: ValueKey<String>('tarjeta-historial-${outfit.id}'),
+      onTap: () => onAbrirDetalle(outfit),
+      semanticLabel: '${tituloTexto(outfit)}. Abrir detalle.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final id in miniaturas)
+                HistorialMiniatura(
+                  foto: viewModel.fotoDe(id),
+                  etiqueta: 'Foto de ${viewModel.etiquetaDe(id)}',
+                  disponible: viewModel.sigueDisponible(id),
                 ),
-                const SizedBox(width: 8),
-                HistorialEstadoChip(estado: outfit.estado),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              guardadoTexto(outfit),
-              style: const TextStyle(
-                fontSize: 12,
-                color: StyleMateTheme.muted,
-                height: 1.3,
-              ),
-            ),
-            if (contexto.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                contexto,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: StyleMateTheme.muted,
-                  height: 1.3,
-                ),
-              ),
             ],
-            if (outfit.resumen.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                outfit.resumen,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: StyleMateTheme.contrast,
-                  height: 1.4,
-                ),
-              ),
-            ],
-            if (outfit.ultimoUso != null) ...[
-              const SizedBox(height: 6),
-              Semantics(
-                label: 'Último uso: ${FechaCivil.legible(outfit.ultimoUso)}',
-                child: Text(
-                  'Último uso: ${FechaCivil.legible(outfit.ultimoUso)}',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: StyleMateTheme.muted,
-                    height: 1.3,
-                  ),
-                ),
-              ),
-            ],
-            if (outfit.planes.isNotEmpty)
-              for (final fecha in outfit.planes)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Semantics(
-                    label: 'Planificado: ${FechaCivil.legible(fecha)}',
-                    child: Text(
-                      'Planificado: ${FechaCivil.legible(fecha)}',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: StyleMateTheme.muted,
-                        height: 1.3,
-                      ),
-                    ),
-                  ),
-                ),
-            const SizedBox(height: 8),
-            HistorialFilaBoton(
-              clave: 'ver-detalle-${outfit.id}',
-              etiqueta: 'Ver detalle',
-              icono: Icons.chevron_right,
-              onPressed: () => onAbrirDetalle(outfit),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            guardadoTexto(outfit),
+            style: const TextStyle(
+              fontSize: 12,
+              color: StyleMateTheme.muted,
+              height: 1.3,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
+}
+
+/// Grupo visual del listado: un mes con su rótulo y sus outfits.
+class _GrupoMes {
+  const _GrupoMes(this.etiqueta, this.outfits);
+
+  final String etiqueta;
+  final List<ResumenOutfitHistorial> outfits;
 }

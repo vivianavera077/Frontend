@@ -9,6 +9,7 @@ class StyleMateScreen extends StatelessWidget {
     this.appBar,
     this.bottomNavigationBar,
     this.floatingActionButton,
+    this.floatingActionButtonLocation,
     this.padding = const EdgeInsets.all(StyleMateTheme.screenPadding),
     this.maxWidth = 412,
     this.scrollable = true,
@@ -19,6 +20,7 @@ class StyleMateScreen extends StatelessWidget {
   final PreferredSizeWidget? appBar;
   final Widget? bottomNavigationBar;
   final Widget? floatingActionButton;
+  final FloatingActionButtonLocation? floatingActionButtonLocation;
   final EdgeInsetsGeometry padding;
   final double maxWidth;
   final bool scrollable;
@@ -45,6 +47,7 @@ class StyleMateScreen extends StatelessWidget {
       appBar: appBar,
       bottomNavigationBar: bottomNavigationBar,
       floatingActionButton: floatingActionButton,
+      floatingActionButtonLocation: floatingActionButtonLocation,
       body: SafeArea(top: appBar == null, child: content),
       resizeToAvoidBottomInset: true,
     );

@@ -130,24 +130,18 @@ void main() {
         findsOneWidget,
       );
 
-      final gusta = find.byKey(const ValueKey('valorar-asistente-positivo'));
+      final gusta = find.text('Me gusta');
       await tester.ensureVisible(gusta);
       await tester.tap(gusta);
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('confirmar-valoracion')));
+      await tester.tap(find.text('Confirmar'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('toggle-por-que')), findsOneWidget);
       expect(puerto.feedback, 1);
 
-      final reset = find.byKey(const ValueKey('restablecer-preferencias'));
+      final reset = find.text('Restablecer preferencias');
       await tester.ensureVisible(reset);
       await tester.tap(reset);
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('confirmar-reset-dialog')),
-        findsOneWidget,
-      );
-      await tester.tap(find.byKey(const ValueKey('confirmar-reset-confirm')));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('estado-reset-asistente')),

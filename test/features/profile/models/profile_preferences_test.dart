@@ -22,6 +22,9 @@ void main() {
         'morado',
         'beige',
         'cafe',
+        'dorado',
+        'plateado',
+        'vino',
       ]);
     });
 

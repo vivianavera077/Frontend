@@ -1,19 +1,18 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:stylemate/core/theme/stylemate_theme.dart';
 
-/// Colección editorial responsive; no es una lista administrativa.
-///
-/// En pantallas amplias usa una composición tipo flat lay, en pantallas estrechas
-/// conserva una sola columna. No recorta acciones ni requiere altura fija.
+/// Cuadrícula uniforme de 2 columnas para «Mi armario» (TASK-105).
 class WardrobeCollection extends StatelessWidget {
   const WardrobeCollection({
     super.key,
     required this.children,
+    this.featured,
     this.title,
     this.subtitle,
-    this.spacing = StyleMateTheme.spaceM12,
+    this.spacing = 12.0,
   });
 
+  /// Conservado por compatibilidad opcional de API, ya no se destaca diferente.
+  final Widget? featured;
   final List<Widget> children;
   final String? title;
   final String? subtitle;
@@ -21,47 +20,54 @@ class WardrobeCollection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final allItems = <Widget>[
+      ...children,
+    ];
+    if (featured != null) {
+      allItems.insert(0, featured!);
+    }
+
     return Semantics(
       container: true,
-      label: title,
+      label: title ?? 'Mi armario',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           if (title != null && title!.isNotEmpty) ...<Widget>[
             Text(
               title!,
-              style: Theme.of(context).textTheme.titleMedium,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF4A148C),
+              ),
               softWrap: true,
             ),
-            SizedBox(height: spacing),
+            SizedBox(height: spacing / 2),
           ],
           if (subtitle != null && subtitle!.isNotEmpty) ...<Widget>[
             Text(
               subtitle!,
-              style: Theme.of(context).textTheme.bodyMedium,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w400,
+                color: Colors.grey[600],
+              ),
               softWrap: true,
             ),
             SizedBox(height: spacing),
           ],
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final available = constraints.maxWidth.isFinite
-                  ? constraints.maxWidth
-                  : 320.0;
-              final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
-              final columns = available >= 600 && textScale <= 1.2 ? 2 : 1;
-              final childWidth = columns == 1
-                  ? available
-                  : (available - spacing) / columns;
-              return Wrap(
-                spacing: spacing,
-                runSpacing: spacing,
-                children: <Widget>[
-                  for (final child in children)
-                    SizedBox(width: childWidth, child: child),
-                ],
-              );
-            },
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: allItems.length,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: spacing,
+              mainAxisSpacing: spacing,
+              childAspectRatio: 0.65,
+            ),
+            itemBuilder: (context, index) => allItems[index],
           ),
         ],
       ),

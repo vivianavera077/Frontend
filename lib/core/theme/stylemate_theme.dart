@@ -25,6 +25,7 @@ class StyleMateTheme {
   static const Color gradientEnd = primary;
   static const Color line = StyleMateColors.line;
   static const Color cardBorder = StyleMateColors.cardBorder;
+  static const Color surfaceVariant = StyleMateColors.surfaceVariant;
 
   static const Color colorSuccess = StyleMateColors.success;
   static const Color colorOnSuccess = StyleMateColors.onSuccess;
@@ -516,8 +517,10 @@ class StyleMateTheme {
       color: contrast,
     );
 
-    TextStyle display(String family, double size, double height) => TextStyle(
-      fontFamily: family,
+    // TASK-106: una sola familia tipográfica en toda la app. Los títulos ya no
+    // usan `serif`; conservan su escala y peso editorial con la familia base.
+    TextStyle display(double size, double height) => TextStyle(
+      fontFamily: kFontFamily,
       fontFamilyFallback: fontFamilyFallback,
       fontSize: size,
       fontWeight: FontWeight.w600,
@@ -526,12 +529,12 @@ class StyleMateTheme {
     );
 
     return TextTheme(
-      displayLarge: display(StyleMateTypography.fontDisplay, 40, 46),
-      displayMedium: display(StyleMateTypography.fontDisplay, 34, 40),
-      displaySmall: display(StyleMateTypography.fontDisplay, 28, 34),
-      headlineLarge: display(StyleMateTypography.fontDisplay, 32, 40),
-      headlineMedium: display(StyleMateTypography.fontDisplay, 28, 34),
-      headlineSmall: display(StyleMateTypography.fontDisplay, 24, 30),
+      displayLarge: display(40, 46),
+      displayMedium: display(34, 40),
+      displaySmall: display(28, 34),
+      headlineLarge: display(32, 40),
+      headlineMedium: display(28, 34),
+      headlineSmall: display(24, 30),
       titleLarge: body(20, 26, FontWeight.w600),
       titleMedium: body(16, 24, FontWeight.w600),
       titleSmall: body(14, 20, FontWeight.w600),

@@ -202,7 +202,10 @@ void main() {
 
         expect(vm.avisoErrorAsistente, mensajeErrorServidorAsistente);
         expect(vm.mensajeUsarOutfit, isNull);
-        expect(vm.origenEsAgente, isFalse);
+        // Error transitorio: el ViewModel conserva la instantánea previa
+        // (documentado en su manejo de AgentServerException), por lo que el
+        // origen visible sigue siendo el agente.
+        expect(vm.origenEsAgente, isTrue);
       },
     );
   });

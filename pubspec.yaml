@@ -41,6 +41,7 @@ dependencies:
   geolocator: ^14.1.2
   # TASK-067: dirección de la API configurable y persistida en el dispositivo.
   shared_preferences: ^2.5.6
+  native_cutout: 0.4.0
 
 dev_dependencies:
   flutter_test:

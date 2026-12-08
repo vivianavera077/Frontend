@@ -1,16 +1,13 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:stylemate/core/constants/stylemate_constants.dart';
-import 'package:stylemate/core/theme/stylemate_theme.dart';
-import 'package:stylemate/core/widgets/stylemate_catalog_chip.dart';
-import 'package:stylemate/core/widgets/stylemate_header.dart';
 import 'package:stylemate/core/widgets/stylemate_empty_state.dart';
+import 'package:stylemate/core/widgets/stylemate_screen.dart';
 import 'package:stylemate/features/history/models/history_models.dart';
 import 'package:stylemate/features/history/view_models/historial_view_model.dart';
-import 'package:stylemate/features/history/views/fashion_agenda.dart';
 import 'package:stylemate/features/history/views/history_calendar_screen.dart';
 import 'package:stylemate/features/history/views/history_detail_screen.dart';
 import 'package:stylemate/features/history/views/history_dialogs.dart';
 import 'package:stylemate/features/history/views/history_list_screen.dart';
+import 'package:stylemate/features/history/widgets/history_widgets.dart';
 import 'package:stylemate/features/stats/view_models/estadisticas_view_model.dart';
 import 'package:stylemate/features/stats/views/estadisticas_tab.dart';
 import 'package:stylemate/features/wardrobe/models/garment.dart';
@@ -113,94 +110,91 @@ class _HistoryTabState extends State<HistoryTab> {
         resolverFotoMaquillaje: widget.resolverFotoMaquillaje,
       );
     }
-    return Scaffold(
-      backgroundColor: StyleMateTheme.complementary,
-      body: SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: StyleMateConstants.appMaxWidth.toDouble(),
+    return StyleMateScreen(
+      appBar: null,
+      // La columna usa Expanded para el IndexedStack: necesita altura acotada,
+      // no el scroll externo (que provoca «unbounded height» en tiempo real).
+      scrollable: false,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 8),
+          // TASK-129: título único, grande y centrado; sin subtítulo repetido.
+          Text(
+            'Historial',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.headlineMedium,
           ),
-          child: FashionAgenda(
-            title: 'Agenda de moda',
-            // Las tres opciones viven una sola vez, como controles.
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SizedBox(height: 8),
-                // Encabezado unificado; no se repite logo ni título en segmentos.
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16),
-                  child: StyleMateHeader(
-                    kicker: 'Historial',
-                    title: 'Tus outfits',
-                    subtitle: 'Consulta, planifica y registra el uso real.',
-                    centerTitle: false,
-                  ),
+          const SizedBox(height: 10),
+          // Los tres segmentos en una sola línea, con píldoras más pequeñas.
+          Row(
+            children: [
+              Expanded(
+                child: HistorialSegmento(
+                  clave: 'historial-guardados',
+                  etiqueta: 'Historial',
+                  seleccionado: _segmento == 0,
+                  onTap: () => setState(() => _segmento = 0),
                 ),
-                const SizedBox(height: 12),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      StyleMateCatalogChip(
-                        value: 'historial-guardados',
-                        label: 'Guardados',
-                        selected: _segmento == 0,
-                        onSelected: (_) => setState(() => _segmento = 0),
-                      ),
-                      StyleMateCatalogChip(
-                        value: 'historial-calendario',
-                        label: 'Calendario',
-                        selected: _segmento == 1,
-                        onSelected: (_) => setState(() => _segmento = 1),
-                      ),
-                      StyleMateCatalogChip(
-                        value: 'historial-estadisticas',
-                        label: 'Estadísticas',
-                        selected: _segmento == 2,
-                        onSelected: (_) => setState(() => _segmento = 2),
-                      ),
-                    ],
-                  ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: HistorialSegmento(
+                  clave: 'historial-calendario',
+                  etiqueta: 'Calendario',
+                  seleccionado: _segmento == 1,
+                  onTap: () => setState(() => _segmento = 1),
                 ),
-                const SizedBox(height: 8),
+              ),
+              // Sin ViewModel de M7 no se ofrece un segmento que no puede
+              // mostrar datos; la pestaña M6 queda intacta.
+              if (widget.estadisticasViewModel != null) ...[
+                const SizedBox(width: 6),
                 Expanded(
-                  // Cada segmento conserva su scroll y su selección de fecha.
-                  // P23 es el tercer segmento de esta misma pestaña.
-                  child: IndexedStack(
-                    index: _segmento,
-                    children: [
-                      HistoryListScreen(
-                        viewModel: widget.viewModel,
-                        onAbrirDetalle: _abrirDetalle,
-                      ),
-                      HistoryCalendarScreen(
-                        viewModel: widget.viewModel,
-                        onAbrirDetalle: _abrirDetalle,
-                        onVerGuardados: () => setState(() => _segmento = 0),
-                        selectorFecha: widget.selectorFecha,
-                      ),
-                      if (widget.estadisticasViewModel == null)
-                        const StyleMateEmptyState(
-                          title: 'Estadísticas no disponibles',
-                          message: 'No hay datos de esta sesión para mostrar.',
-                        )
-                      else
-                        EstadisticasTab(
-                          viewModel: widget.estadisticasViewModel!,
-                          fotoDe: widget.viewModel.fotoDe,
-                          etiquetaDe: widget.viewModel.etiquetaDe,
-                          onVerGuardados: () => setState(() => _segmento = 0),
-                        ),
-                    ],
+                  child: HistorialSegmento(
+                    clave: 'historial-estadisticas',
+                    etiqueta: 'Estadísticas',
+                    seleccionado: _segmento == 2,
+                    onTap: () => setState(() => _segmento = 2),
                   ),
                 ),
               ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            // Cada segmento conserva su scroll y su selección de fecha.
+            // P23 es el tercer segmento de esta misma pestaña.
+            child: IndexedStack(
+              index: _segmento,
+              children: [
+                HistoryListScreen(
+                  viewModel: widget.viewModel,
+                  onAbrirDetalle: _abrirDetalle,
+                ),
+                HistoryCalendarScreen(
+                  viewModel: widget.viewModel,
+                  onAbrirDetalle: _abrirDetalle,
+                  onVerGuardados: () => setState(() => _segmento = 0),
+                  selectorFecha: widget.selectorFecha,
+                ),
+                if (widget.estadisticasViewModel == null)
+                  const StyleMateEmptyState(
+                    title: 'Estadísticas no disponibles',
+                    message: 'No hay datos de esta sesión para mostrar.',
+                  )
+                else
+                  EstadisticasTab(
+                    viewModel: widget.estadisticasViewModel!,
+                    fotoDe: widget.viewModel.fotoDe,
+                    etiquetaDe: widget.viewModel.etiquetaDe,
+                    onVerGuardados: () => setState(() => _segmento = 0),
+                  ),
+              ],
             ),
           ),
-        ),
+        ],
       ),
     );
   }

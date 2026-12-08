@@ -86,6 +86,9 @@ List<String> estilosDesdeTexto(String? texto) {
 /// Usa la sesión vigente del SDK: no recibe tokens ni claves. El filtro por
 /// usuario se construye con el UID de la sesión y RLS protege el resto.
 class SupabaseGarmentRemote implements GarmentRemote {
+  /// Tope de filas por listado para no descargar un armario ilimitado.
+  static const int limiteListado = 300;
+
   SupabaseGarmentRemote({SupabaseClient? client}) : _injectedClient = client;
 
   final SupabaseClient? _injectedClient;
@@ -109,7 +112,9 @@ class SupabaseGarmentRemote implements GarmentRemote {
         .eq('user_id', uid)
         // RF-211: la baja lógica oculta la prenda sin DELETE físico.
         .eq('activa', true)
-        .order('created_at', ascending: false);
+        .order('created_at', ascending: false)
+        // Tope de seguridad: evita descargar un armario enorme de golpe.
+        .limit(limiteListado);
     return rows
         .map<Map<String, dynamic>>(
           (row) => Map<String, dynamic>.from(row as Map),
@@ -196,7 +201,7 @@ class SupabaseGarmentRemote implements GarmentRemote {
             colorId: colorId,
           ),
         )
-        .select()
+        .select(Garment.columns.join(','))
         .single();
     return Map<String, dynamic>.from(row as Map);
   }
@@ -212,7 +217,7 @@ class SupabaseGarmentRemote implements GarmentRemote {
         .update(buildGarmentUpdatePayload(campos))
         .eq('id', id)
         .eq('user_id', uid)
-        .select()
+        .select(Garment.columns.join(','))
         .single();
     return Map<String, dynamic>.from(row as Map);
   }

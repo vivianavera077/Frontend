@@ -5,10 +5,15 @@ import 'package:flutter/material.dart' as flutter show Icons;
 import 'package:material_ui/material_ui.dart';
 import 'package:stylemate/core/constants/stylemate_constants.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
-import 'package:stylemate/core/widgets/stylemate_catalog_chip.dart';
-import 'package:stylemate/core/widgets/stylemate_state_chip.dart';
 import 'package:stylemate/core/widgets/stylemate_button.dart';
+import 'package:stylemate/core/widgets/stylemate_catalog_chip.dart';
+import 'package:stylemate/core/widgets/stylemate_card.dart';
+import 'package:stylemate/core/widgets/stylemate_header.dart';
+import 'package:stylemate/core/widgets/stylemate_option_group.dart';
 import 'package:stylemate/core/widgets/stylemate_photo.dart';
+import 'package:stylemate/core/widgets/stylemate_select.dart';
+import 'package:stylemate/core/widgets/stylemate_state_chip.dart';
+import 'package:stylemate/core/widgets/stylemate_toggle_row.dart';
 // Scaffold conserva SafeArea y scroll propio.
 import 'package:stylemate/core/widgets/stylemate_fashion_board.dart';
 // Estados de carga usan componentes core en la vista.
@@ -439,18 +444,34 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        _GrupoOpciones(
+        _grupoOpciones(
           titulo: 'Ocasión',
           grupo: 'Ocasión',
-          opciones: GenerationOptions.ocasiones,
+          opciones: GenerationOptions.ocasiones
+              .map(
+                (o) => StyleMateOption(
+                  id: o.id,
+                  label: o.etiqueta,
+                  semanticLabel: 'Ocasión: ${o.etiqueta}',
+                ),
+              )
+              .toList(growable: false),
           seleccion: viewModel.ocasion,
           onSeleccionar: viewModel.setOcasion,
         ),
         const SizedBox(height: 16),
-        _GrupoOpciones(
+        _grupoOpcionesConPie(
           titulo: 'Clima',
           grupo: 'Clima',
-          opciones: GenerationOptions.climas,
+          opciones: GenerationOptions.climas
+              .map(
+                (o) => StyleMateOption(
+                  id: o.id,
+                  label: o.etiqueta,
+                  semanticLabel: 'Clima: ${o.etiqueta}',
+                ),
+              )
+              .toList(growable: false),
           seleccion: viewModel.clima,
           onSeleccionar: viewModel.setClima,
           primerFoco: _climaFocus,
@@ -556,80 +577,6 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
     );
   }
 
-  Widget _interruptor({
-    Key? clave,
-    required String titulo,
-    String? ayuda,
-    required bool valor,
-    required ValueChanged<bool> onChanged,
-  }) {
-    return Semantics(
-      label: titulo,
-      // Material propio: la tarjeta ya tiene fondo y, sin este widget, Flutter
-      // avisa de que el ripple del ListTile quedaría oculto.
-      child: Material(
-        type: MaterialType.transparency,
-        child: SwitchListTile(
-          key: clave,
-          contentPadding: EdgeInsets.zero,
-          title: Text(
-            titulo,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: StyleMateTheme.contrast,
-            ),
-          ),
-          subtitle: ayuda == null
-              ? null
-              : Text(
-                  ayuda,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: StyleMateTheme.muted,
-                  ),
-                ),
-          value: valor,
-          onChanged: onChanged,
-          activeThumbColor: StyleMateTheme.primary,
-        ),
-      ),
-    );
-  }
-
-  /// TASK-051/RF-505: mejora opcional e independiente. Nace desactivada y no
-  /// cambia accesorio, cartera, chaqueta, clima ni la generación local.
-  Widget _tarjetaMaquillaje(OutfitGenerationViewModel viewModel) {
-    return _Tarjeta(
-      titulo: 'Maquillaje',
-      obligatorio: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _interruptor(
-            clave: const ValueKey<String>('incluir-maquillaje'),
-            titulo: 'Incluir sugerencia de maquillaje',
-            ayuda: 'Opcional. Tu outfit se genera igual sin esta sugerencia.',
-            valor: viewModel.incluirMaquillaje,
-            onChanged: viewModel.setIncluirMaquillaje,
-          ),
-          if (viewModel.incluirMaquillaje) ...[
-            const SizedBox(height: 8),
-            _interruptor(
-              clave: const ValueKey<String>('usar-maquillaje-propio'),
-              titulo: 'Usar mis productos de maquillaje',
-              ayuda:
-                  'Si los tienes registrados, la sugerencia se elige entre '
-                  'ellos. Si no, se muestra una guía cromática general.',
-              valor: viewModel.usarMaquillajePropio,
-              onChanged: viewModel.setUsarMaquillajePropio,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
   /// RF-404: opciones cerradas del tope de accesorios. Uno es el default
   /// conservador; la usuaria puede pedir hasta tres de roles distintos.
   static const List<GenerationOption> _opcionesMaxAccesorios =
@@ -648,7 +595,7 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _interruptor(
+          StyleMateToggleRow(
             titulo: 'Incluir accesorios',
             valor: viewModel.incluirAccesorios,
             onChanged: viewModel.setIncluirAccesorios,
@@ -668,7 +615,6 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
                   StyleMateCatalogChip(
                     value: 'accesorios-max-${opcion.id}',
                     label: opcion.etiqueta,
-                    semanticsLabel: 'Accesorios: ${opcion.etiqueta}',
                     selected:
                         viewModel.maxAccesorios ==
                         _valorMaxAccesorios(opcion.id),
@@ -678,16 +624,16 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
                   ),
               ],
             ),
-          ],
-          if (viewModel.incluirAccesorios &&
-              viewModel.accesoriosElegibles.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(top: 6),
-              child: Text(
-                'Aún no tienes accesorios en tu armario. Puedes agregarlos después.',
-                style: TextStyle(fontSize: 12, color: StyleMateTheme.muted),
+            if (viewModel.incluirAccesorios &&
+                viewModel.accesoriosElegibles.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text(
+                  'Aún no tienes accesorios en tu armario. Puedes agregarlos después.',
+                  style: TextStyle(fontSize: 12, color: StyleMateTheme.muted),
+                ),
               ),
-            ),
+          ],
         ],
       ),
     );
@@ -713,7 +659,7 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _interruptor(
+          StyleMateToggleRow(
             titulo: 'Incluir cartera',
             valor: viewModel.incluirCartera,
             onChanged: viewModel.setIncluirCartera,
@@ -730,36 +676,16 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
           // «Cualquiera»: no aporta opción útil y se oculta. El interruptor
           // independiente permanece visible (RF-306).
           else if (viewModel.incluirCartera && tiposReales.isNotEmpty)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: StyleMateTheme.complementary,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: StyleMateTheme.line),
-              ),
-              child: DropdownButton<String>(
-                key: const ValueKey('tipo-cartera'),
-                // Si el tipo elegido desapareció del inventario vigente se
-                // muestra «Cualquiera» sin borrar la decisión guardada: la
-                // usuaria decide explícitamente con el propio selector.
-                value: tipoDisponible ? tipoElegido : null,
-                isExpanded: true,
-                hint: const Text('Tipo de cartera (opcional)'),
-                items: <DropdownMenuItem<String>>[
-                  const DropdownMenuItem<String>(
-                    value: null,
-                    child: Text('Cualquiera'),
-                  ),
-                  for (final opcion in tiposReales)
-                    DropdownMenuItem<String>(
-                      value: opcion.id,
-                      // TASK-046: sin puntos suspensivos; la opción se lee
-                      // completa y el desplegable crece con fuente ampliada.
-                      child: Text(opcion.etiqueta),
-                    ),
-                ],
-                onChanged: viewModel.setTipoCartera,
-              ),
+            StyleMateSelect(
+              value: tipoDisponible ? tipoElegido : null,
+              items: <StyleMateSelectOption>[
+                const StyleMateSelectOption(id: '', label: 'Cualquiera'),
+                for (final opcion in tiposReales)
+                  StyleMateSelectOption(id: opcion.id, label: opcion.etiqueta),
+              ],
+              label: 'Tipo de cartera (opcional)',
+              hint: 'Tipo de cartera',
+              onChanged: viewModel.setTipoCartera,
             ),
           if (sinCarterasDeTipo)
             const Padding(
@@ -831,6 +757,38 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
             'con tu selección.',
             style: TextStyle(fontSize: 12, color: StyleMateTheme.muted),
           ),
+        ],
+      ),
+    );
+  }
+
+  /// TASK-051/RF-505: mejora opcional e independiente. Nace desactivada y no
+  /// cambia accesorio, cartera, chaqueta, clima ni la generación local.
+  Widget _tarjetaMaquillaje(OutfitGenerationViewModel viewModel) {
+    return _Tarjeta(
+      titulo: 'Maquillaje',
+      obligatorio: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          StyleMateToggleRow(
+            key: const ValueKey('incluir-maquillaje'),
+            titulo: 'Incluir sugerencia de maquillaje',
+            ayuda: 'Opcional. Tu outfit se genera igual sin esta sugerencia.',
+            valor: viewModel.incluirMaquillaje,
+            onChanged: viewModel.setIncluirMaquillaje,
+          ),
+          if (viewModel.incluirMaquillaje) ...[
+            const SizedBox(height: 8),
+            StyleMateToggleRow(
+              titulo: 'Usar mis productos de maquillaje',
+              ayuda:
+                  'Si los tienes registrados, la sugerencia se elige entre '
+                  'ellos. Si no, se muestra una guía cromática general.',
+              valor: viewModel.usarMaquillajePropio,
+              onChanged: viewModel.setUsarMaquillajePropio,
+            ),
+          ],
         ],
       ),
     );
@@ -929,10 +887,18 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        _GrupoOpciones(
+        _grupoOpciones(
           titulo: 'Tipo de calzado',
           grupo: 'Calzado',
-          opciones: TipoCalzadoOptions.opciones,
+          opciones: TipoCalzadoOptions.opciones
+              .map(
+                (o) => StyleMateOption(
+                  id: o.id,
+                  label: o.etiqueta,
+                  semanticLabel: 'Calzado: ${o.etiqueta}',
+                ),
+              )
+              .toList(growable: false),
           seleccion: viewModel.tipoCalzado ?? TipoCalzadoOptions.cualquieraId,
           onSeleccionar: viewModel.setTipoCalzado,
           primerFoco: _calzadoFocus,
@@ -1005,6 +971,48 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
     final dia = fecha.day.toString().padLeft(2, '0');
     return '$dia/$mes/$anio';
   }
+
+  /// Grupo de opciones de selección única reutilizable (ocasión, clima,
+  /// calzado) con pie opcional.
+  Widget _grupoOpciones({
+    required String titulo,
+    required String grupo,
+    required List<StyleMateOption> opciones,
+    required String? seleccion,
+    required ValueChanged<String> onSeleccionar,
+    FocusNode? primerFoco,
+    Widget? pie,
+  }) =>
+      _grupoOpcionesConPie(
+        titulo: titulo,
+        grupo: grupo,
+        opciones: opciones,
+        seleccion: seleccion,
+        onSeleccionar: onSeleccionar,
+        primerFoco: primerFoco,
+        pie: pie,
+      );
+
+  Widget _grupoOpcionesConPie({
+    required String titulo,
+    required String grupo,
+    required List<StyleMateOption> opciones,
+    required String? seleccion,
+    required ValueChanged<String> onSeleccionar,
+    FocusNode? primerFoco,
+    Widget? pie,
+  }) {
+    return StyleMateOptionGroup(
+      titulo: titulo,
+      grupo: grupo,
+      opciones: opciones,
+      seleccion: seleccion,
+      onSeleccionar: onSeleccionar,
+      primerFoco: primerFoco,
+      pie: pie,
+    );
+  }
+
 }
 
 /// Tarjeta reutilizable de la plantilla P18 (misma paleta y border radius).
@@ -1057,83 +1065,6 @@ class _Tarjeta extends StatelessWidget {
           ],
         ),
       ],
-    );
-  }
-}
-
-/// Grupo de chips de selección única. El ID viaja en el callback, nunca se
-/// muestra: solo se ve la etiqueta legible (revisión Web de Viviana).
-class _GrupoOpciones extends StatelessWidget {
-  const _GrupoOpciones({
-    required this.titulo,
-    required this.grupo,
-    required this.opciones,
-    required this.seleccion,
-    required this.onSeleccionar,
-    this.pie,
-    this.primerFoco,
-  });
-
-  final String titulo;
-  final String grupo;
-  final List<GenerationOption> opciones;
-  final String? seleccion;
-  final ValueChanged<String> onSeleccionar;
-  final Widget? pie;
-  final FocusNode? primerFoco;
-
-  @override
-  Widget build(BuildContext context) {
-    return _Tarjeta(
-      titulo: titulo,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (var indice = 0; indice < opciones.length; indice++)
-                _ChipOpcion(
-                  grupo: grupo,
-                  opcion: opciones[indice],
-                  seleccionado: seleccion == opciones[indice].id,
-                  onSeleccionar: onSeleccionar,
-                  focusNode: indice == 0 ? primerFoco : null,
-                ),
-            ],
-          ),
-          ?pie,
-        ],
-      ),
-    );
-  }
-}
-
-class _ChipOpcion extends StatelessWidget {
-  const _ChipOpcion({
-    required this.grupo,
-    required this.opcion,
-    required this.seleccionado,
-    required this.onSeleccionar,
-    this.focusNode,
-  });
-
-  final String grupo;
-  final GenerationOption opcion;
-  final bool seleccionado;
-  final ValueChanged<String> onSeleccionar;
-  final FocusNode? focusNode;
-
-  @override
-  Widget build(BuildContext context) {
-    return StyleMateCatalogChip(
-      value: opcion.id,
-      label: opcion.etiqueta,
-      semanticsLabel: '$grupo: ${opcion.etiqueta}',
-      selected: seleccionado,
-      focusNode: focusNode,
-      onSelected: (_) => onSeleccionar(opcion.id),
     );
   }
 }

@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:stylemate/core/config/supabase_bootstrap.dart';
-// Constantes de autenticación no requeridas en la vista.
 import 'package:stylemate/core/theme/stylemate_theme.dart';
+import 'package:stylemate/core/widgets/stylemate_card.dart';
+import 'package:stylemate/core/widgets/stylemate_header.dart';
 import 'package:stylemate/core/widgets/stylemate_screen.dart';
 import 'package:stylemate/data/services/supabase_auth_gateway.dart';
 import 'package:stylemate/features/auth/view_models/recovery_view_model.dart';
@@ -146,18 +147,20 @@ class _RecoveryRequestScreenState extends State<RecoveryRequestScreen> {
           ),
           const SizedBox(height: 20),
         ],
-        StyleMateTextField(
-          controller: _viewModel.emailController,
-          label: 'Correo electrónico',
-          hintText: 'tu@correo.com',
-          errorText: _viewModel.fieldErrors['email'],
-          icon: Icons.mail_outline,
-          keyboardType: TextInputType.emailAddress,
-          textInputAction: TextInputAction.done,
-          autofillHints: const [AutofillHints.email],
-          helpText: 'Usa el correo con el que ingresas a StyleMate.',
-          onChanged: (_) => _onFieldChanged(),
-          onFieldSubmitted: (_) => _requestLink(),
+        StyleMateCard(
+          child: StyleMateTextField(
+            controller: _viewModel.emailController,
+            label: 'Correo electrónico',
+            hintText: 'tu@correo.com',
+            errorText: _viewModel.fieldErrors['email'],
+            icon: Icons.mail_outline,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.done,
+            autofillHints: const [AutofillHints.email],
+            helpText: 'Usa el correo con el que ingresas a StyleMate.',
+            onChanged: (_) => _onFieldChanged(),
+            onFieldSubmitted: (_) => _requestLink(),
+          ),
         ),
         const SizedBox(height: 20),
         StyleMateButton(
@@ -189,12 +192,14 @@ class _RecoveryRequestScreenState extends State<RecoveryRequestScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        StyleMateTextField(
-          controller: _viewModel.emailController,
-          label: 'Correo electrónico',
-          hintText: 'tu@correo.com',
-          icon: Icons.mail_outline,
-          enabled: false,
+        StyleMateCard(
+          child: StyleMateTextField(
+            controller: _viewModel.emailController,
+            label: 'Correo electrónico',
+            hintText: 'tu@correo.com',
+            icon: Icons.mail_outline,
+            enabled: false,
+          ),
         ),
         const SizedBox(height: 12),
         const Text(

@@ -20,8 +20,10 @@ class PhotoCompressionException implements Exception {
 abstract class PhotoCompressor {
   const PhotoCompressor();
 
-  static const int maxSide = 2048;
-  static const int jpegQuality = 85;
+  /// Ancho/alto máximo y calidad acordados para reducir el peso (y el egress
+  /// de Supabase Storage): ~800 px y 70 % JPEG.
+  static const int maxSide = 800;
+  static const int jpegQuality = 70;
 
   Future<Uint8List> compress(Uint8List bytes, {required String extension});
 }
@@ -54,8 +56,14 @@ class ImagePackagePhotoCompressor extends PhotoCompressor {
         : oriented.height;
     if (longest > PhotoCompressor.maxSide) {
       final scale = PhotoCompressor.maxSide / longest;
-      final width = (oriented.width * scale).round().clamp(1, 2048);
-      final height = (oriented.height * scale).round().clamp(1, 2048);
+      final width = (oriented.width * scale).round().clamp(
+        1,
+        PhotoCompressor.maxSide,
+      );
+      final height = (oriented.height * scale).round().clamp(
+        1,
+        PhotoCompressor.maxSide,
+      );
       output = img.copyResize(
         oriented,
         width: width,

@@ -155,7 +155,10 @@ void main() {
 
       expect(vm.status, ProfileLoadStatus.error);
       expect(vm.errorMessage, 'sin conexión');
-      expect(vm.data, isNull);
+      // Un fallo de red no borra la identidad de la sesión: el perfil conserva
+      // correo/nombre y solo pierde las preferencias no cargadas.
+      expect(vm.data?.email, isNotNull);
+      expect(vm.data!.hasPreferences, isFalse);
     });
   });
 

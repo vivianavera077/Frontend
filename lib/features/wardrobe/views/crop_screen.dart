@@ -2,14 +2,17 @@ import 'dart:typed_data';
 
 // El tree shaker de iconos de Web solo registra los IconData de Flutter.
 // ignore: deprecated_member_use
-import 'package:flutter/material.dart' as flutter show Icon, Icons;
+import 'package:flutter/material.dart' as flutter show Icon, IconData, Icons;
 import 'package:flutter/foundation.dart' show compute;
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:stylemate/core/constants/stylemate_constants.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
-import 'package:stylemate/features/auth/widgets/auth_button.dart';
-import 'package:stylemate/features/auth/widgets/auth_card.dart';
+import 'package:stylemate/core/widgets/stylemate_button.dart';
+import 'package:stylemate/core/widgets/stylemate_card.dart';
+import 'package:stylemate/core/widgets/stylemate_header.dart';
+import 'package:stylemate/core/widgets/stylemate_photo.dart';
+import 'package:stylemate/core/widgets/stylemate_screen.dart';
 import 'package:stylemate/features/wardrobe/data/background_removal.dart';
 import 'package:stylemate/features/wardrobe/data/photo_compressor.dart';
 import 'package:stylemate/features/wardrobe/data/photo_crop.dart';
@@ -280,136 +283,100 @@ class _CropScreenState extends State<CropScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: StyleMateTheme.complementary,
-      appBar: AppBar(
-        backgroundColor: StyleMateTheme.complementary,
-        iconTheme: const IconThemeData(color: StyleMateTheme.primary),
-        title: const Text(
-          'Recortar foto',
-          style: TextStyle(
-            color: StyleMateTheme.contrast,
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
+    return StyleMateScreen(
+      appBar: null,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          StyleMateHeader(
+            kicker: 'Nueva prenda',
+            title: 'Recortar foto',
+            subtitle: 'Ajusta el encuadre y confirma.',
           ),
-        ),
-        // TASK-032: MISMA flecha de retroceso que el resto de M1–M3; la acción
-        // sigue siendo cancelar el recorte, ahora con etiqueta coherente.
-        leading: Padding(
-          padding: const EdgeInsetsDirectional.only(start: 8),
-          child: Semantics(
-            button: true,
-            label: 'Volver al detalle de la prenda',
-            excludeSemantics: true,
-            child: IconButton(
-              key: const ValueKey<String>('crop-cancel-appbar'),
-              tooltip: 'Volver al detalle de la prenda',
-              constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-              padding: EdgeInsets.zero,
-              icon: const flutter.Icon(
-                flutter.Icons.arrow_back,
-                color: StyleMateTheme.primary,
-              ),
-              onPressed: _busy ? null : _cancel,
-            ),
-          ),
-        ),
-      ),
-      body: SafeArea(
-        child: Center(
-          // TASK-046: ancho máximo; a 320 dp no desborda.
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: StyleMateConstants.appMaxWidth.toDouble(),
-            ),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildEditor(),
-                  const SizedBox(height: 12),
-                  Semantics(
-                    label: 'Encuadre seleccionado',
-                    child: Text(
-                      'Encuadre: ${(_rect.width * 100).round()}% × '
-                      '${(_rect.height * 100).round()}%',
-                      key: const ValueKey<String>('crop-rect-label'),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: StyleMateTheme.muted,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  _buildFondoOpcional(),
-                  if (_error != null) ...[
-                    const SizedBox(height: 8),
-                    Semantics(
-                      liveRegion: true,
-                      child: Container(
-                        key: const ValueKey<String>('crop-error'),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: StyleMateTheme.secondary,
-                          borderRadius: BorderRadius.circular(14),
-                          border: const Border(
-                            left: BorderSide(
-                              color: StyleMateTheme.primary,
-                              width: 4,
-                            ),
-                          ),
-                        ),
-                        child: Text(
-                          _error!,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: StyleMateTheme.contrast,
-                            height: 1.4,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  StyleMateButton(
-                    key: const ValueKey<String>('crop-confirm'),
-                    label: 'Usar foto',
-                    onPressed: _confirm,
-                    isLoading: _busy,
-                    enabled: !_busy,
-                  ),
-                  const SizedBox(height: 10),
-                  Semantics(
-                    hint: 'Volver a tu foto original sin recortar',
-                    child: OutlinedButton.icon(
-                      key: const ValueKey<String>('crop-restore-original'),
-                      onPressed: _busy ? null : _restoreOriginal,
-                      icon: const flutter.Icon(flutter.Icons.restore),
-                      label: const Text('Restablecer'),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Semantics(
-                    hint: 'Reiniciar encuadre: volver al recorte inicial',
-                    child: OutlinedButton(
-                      key: const ValueKey<String>('crop-reset'),
-                      onPressed: _busy ? null : _reset,
-                      child: const Text('Reiniciar encuadre'),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextButton(
-                    key: const ValueKey<String>('crop-cancel'),
-                    onPressed: _busy ? null : _cancel,
-                    child: const Text('Cancelar'),
-                  ),
-                ],
+          const SizedBox(height: 12),
+          _buildEditor(),
+          const SizedBox(height: 12),
+          Semantics(
+            label: 'Encuadre seleccionado',
+            child: Text(
+              'Encuadre: ${(_rect.width * 100).round()}% × '
+              '${(_rect.height * 100).round()}%',
+              key: const ValueKey<String>('crop-rect-label'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 13,
+                color: StyleMateTheme.muted,
               ),
             ),
           ),
-        ),
+          const SizedBox(height: 8),
+          _buildFondoOpcional(),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Semantics(
+              liveRegion: true,
+              child: Container(
+                key: const ValueKey<String>('crop-error'),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: StyleMateTheme.secondary,
+                  borderRadius: BorderRadius.circular(14),
+                  border: const Border(
+                    left: BorderSide(
+                      color: StyleMateTheme.primary,
+                      width: 4,
+                    ),
+                  ),
+                ),
+                child: Text(
+                  _error!,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: StyleMateTheme.contrast,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 16),
+          StyleMateButton(
+            key: const ValueKey<String>('crop-confirm'),
+            label: 'Usar foto',
+            onPressed: _confirm,
+            isLoading: _busy,
+            enabled: !_busy,
+          ),
+          const SizedBox(height: 10),
+          Semantics(
+            hint: 'Volver a tu foto original sin recortar',
+            child: StyleMateButton(
+              key: const ValueKey<String>('crop-restore-original'),
+              label: 'Restablecer',
+              variant: StyleMateButtonType.secondary,
+              icon: flutter.Icons.restore,
+              onPressed: _busy ? null : _restoreOriginal,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Semantics(
+            hint: 'Reiniciar encuadre: volver al recorte inicial',
+            child: StyleMateButton(
+              key: const ValueKey<String>('crop-reset'),
+              label: 'Reiniciar encuadre',
+              variant: StyleMateButtonType.secondary,
+              onPressed: _busy ? null : _reset,
+            ),
+          ),
+          const SizedBox(height: 10),
+          StyleMateButton(
+            key: const ValueKey<String>('crop-cancel'),
+            label: 'Cancelar',
+            variant: StyleMateButtonType.secondary,
+            onPressed: _busy ? null : _cancel,
+          ),
+        ],
       ),
     );
   }
@@ -421,7 +388,7 @@ class _CropScreenState extends State<CropScreen> {
     return Semantics(
       container: true,
       label: 'Eliminación de fondo opcional',
-      child: AuthCard(
+      child: StyleMateCard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -442,18 +409,14 @@ class _CropScreenState extends State<CropScreen> {
             const SizedBox(height: 10),
             SizedBox(
               height: 48,
-              child: OutlinedButton.icon(
+              child: StyleMateButton(
                 key: const ValueKey<String>('crop-remove-background'),
+                label: _removiendoFondo
+                    ? 'Separando el fondo…'
+                    : 'Quitar fondo de la foto',
+                variant: StyleMateButtonType.secondary,
+                icon: flutter.Icons.auto_fix_high_outlined,
                 onPressed: (_busy || _removiendoFondo) ? null : _quitarFondo,
-                icon: const flutter.Icon(
-                  flutter.Icons.auto_fix_high_outlined,
-                  size: 18,
-                ),
-                label: Text(
-                  _removiendoFondo
-                      ? 'Separando el fondo…'
-                      : 'Quitar fondo de la foto',
-                ),
               ),
             ),
             if (sinFondo != null && _recorteParaComparar != null) ...[
@@ -523,18 +486,20 @@ class _CropScreenState extends State<CropScreen> {
                 children: [
                   SizedBox(
                     height: 48,
-                    child: OutlinedButton(
+                    child: StyleMateButton(
                       key: const ValueKey<String>('crop-use-background-result'),
+                      label: 'Usar sin fondo',
+                      variant: StyleMateButtonType.secondary,
                       onPressed: _fondoAplicado ? null : _aceptarSinFondo,
-                      child: const Text('Usar sin fondo'),
                     ),
                   ),
                   SizedBox(
                     height: 48,
-                    child: OutlinedButton(
+                    child: StyleMateButton(
                       key: const ValueKey<String>('crop-keep-crop'),
+                      label: 'Volver al recorte',
+                      variant: StyleMateButtonType.secondary,
                       onPressed: _fondoAplicado ? _aceptarRecorte : null,
-                      child: const Text('Volver al recorte'),
                     ),
                   ),
                 ],
@@ -547,7 +512,7 @@ class _CropScreenState extends State<CropScreen> {
   }
 
   Widget _buildEditor() {
-    return AuthCard(
+    return StyleMateCard(
       child: Semantics(
         label: 'Editor de encuadre de la foto',
         child: AspectRatio(
@@ -585,7 +550,7 @@ class _CropScreenState extends State<CropScreen> {
     );
   }
 
-  Widget _handle(CropHandle handle, BoxConstraints box, IconData icon) {
+  Widget _handle(CropHandle handle, BoxConstraints box, flutter.IconData icon) {
     final left = switch (handle) {
       CropHandle.nw || CropHandle.sw => _rect.x,
       CropHandle.ne || CropHandle.se => _rect.right,

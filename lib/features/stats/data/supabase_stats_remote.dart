@@ -57,6 +57,12 @@ class SupabaseStatsRemote implements StatsRemote {
   static String _nombre(Map<String, dynamic> prenda) =>
       _texto(prenda, 'nombreEtiqueta');
 
+  /// Mismo criterio que Mi armario (RF-211): la lista consulta
+  /// `garments.eq('activa', true)`, así que una prenda dada de baja no cuenta
+  /// como actual aunque su fila y sus usos históricos sigan existiendo.
+  static bool _vigente(Map<String, dynamic> prenda) =>
+      _campo(prenda, 'activa') == true;
+
   static String _colorId(Map<String, dynamic> prenda) {
     final directo = _texto(prenda, 'color');
     return directo.isNotEmpty ? directo : _texto(prenda, 'colorDominante');
@@ -129,12 +135,12 @@ class SupabaseStatsRemote implements StatsRemote {
     try {
       final eventos = await _client
           .from(_eventos)
-          .select()
+          .select('outfit_id, garment_ids')
           .gte('fecha_uso', desde)
           .lte('fecha_uso', hasta);
       final prendas = await _client.from(_garments).select(_garmentColumns);
       final outfits = await _client.from(_outfits).select('id, criterios');
-      final items = await _client.from(_items).select();
+      final items = await _client.from(_items).select('outfit_id, garment_id');
 
       final criteriosPorOutfit = <String, Map<String, dynamic>>{
         for (final fila in outfits)
@@ -268,10 +274,14 @@ class SupabaseStatsRemote implements StatsRemote {
       final guardados = outfits.length;
       final distintos = outfitsUsados.length;
       final rotacion = guardados == 0 ? 0.0 : (distintos * 100) / guardados;
+      // TASK-154: el inventario actual coincide con Mi armario; las prendas de
+      // baja lógica no se cuentan aquí, pero sus usos pasados siguen en las
+      // series históricas de arriba.
+      final prendasActuales = prendas.where(_vigente).length;
 
       return <String, dynamic>{
         'totales': <String, dynamic>{
-          'prendasActuales': prendas.length,
+          'prendasActuales': prendasActuales,
           'outfitsGuardados': guardados,
           'outfitsUsadosDistintos': distintos,
           'eventosUso': eventos.length,

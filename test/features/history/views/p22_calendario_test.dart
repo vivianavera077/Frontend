@@ -73,10 +73,14 @@ void main() {
       expect(find.byKey(ValueKey('celda-$uso')), findsOneWidget);
       expect(find.byType(IndicadorCalendario), findsWidgets);
       expect(find.textContaining('Planificado'), findsWidgets);
+      expect(find.text('Usado'), findsOneWidget);
       expect(
         find.text('Las fechas se muestran según tu dispositivo.'),
-        findsOneWidget,
+        findsNothing,
       );
+      expect(find.text('Hoy'), findsNothing);
+      expect(find.text('Año anterior'), findsNothing);
+      expect(find.text('Año siguiente'), findsNothing);
     });
 
     testWidgets('seleccionar día abre plano con plan y uso separados', (
@@ -178,6 +182,135 @@ void main() {
         find.byKey(const ValueKey('reintentar-calendario')),
         findsOneWidget,
       );
+    });
+
+    testWidgets('celda mensual compacta conserva área táctil de 48 px', (
+      tester,
+    ) async {
+      final vm = await conDatos(FakeHistoryService());
+      await tester.pumpWidget(_app(vm));
+      final hoy = FechaCivil.hoy();
+      final plan = FechaCivil.aTexto(DateTime(hoy.year, hoy.month, 20));
+
+      final area = tester.getSize(find.byKey(ValueKey('celda-$plan')));
+      final cuadro = tester.getSize(find.byKey(ValueKey('cuadro-$plan')));
+      expect(area.height, 48);
+      expect(cuadro.width, lessThanOrEqualTo(28));
+      expect(cuadro.height, lessThanOrEqualTo(28));
+      expect(cuadro.width, lessThan(area.width));
+      expect(cuadro.height, lessThan(area.height));
+    });
+
+    testWidgets('selector: Semana antes que Mes y segmentos iguales', (
+      tester,
+    ) async {
+      final vm = await conDatos(FakeHistoryService());
+      await tester.pumpWidget(_app(vm));
+      final semana = find.byKey(const ValueKey('calendario-semana'));
+      final mes = find.byKey(const ValueKey('calendario-mes'));
+      expect(semana, findsOneWidget);
+      expect(mes, findsOneWidget);
+      expect(tester.getTopLeft(semana).dx, lessThan(tester.getTopLeft(mes).dx));
+      expect(tester.getSize(semana).width, tester.getSize(mes).width);
+      expect(tester.getSize(semana).height, 48);
+      expect(tester.getSize(mes).height, 48);
+    });
+
+    testWidgets('leyenda: contorno planificado, relleno usado y cuadrado', (
+      tester,
+    ) async {
+      final vm = await conDatos(FakeHistoryService());
+      await tester.pumpWidget(_app(vm));
+      final leyenda = find.byKey(const ValueKey('calendario-leyenda'));
+      expect(leyenda, findsOneWidget);
+      for (final texto in <String>['Planificado', 'Usado', 'Sin eventos']) {
+        expect(
+          find.descendant(of: leyenda, matching: find.text(texto)),
+          findsOneWidget,
+        );
+      }
+      expect(
+        find.descendant(
+          of: leyenda,
+          matching: find.byKey(const ValueKey('indicador-planificado')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: leyenda,
+          matching: find.byKey(const ValueKey('indicador-usado')),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('segmentos del historial con tipografía uniforme', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: StyleMateTheme.light(),
+          home: Scaffold(
+            body: Row(
+              children: [
+                for (final (clave, etiqueta) in <(String, String)>[
+                  ('seg-historial', 'Historial'),
+                  ('seg-calendario', 'Calendario'),
+                  ('seg-estadisticas', 'Estadísticas'),
+                ])
+                  Expanded(
+                    child: HistorialSegmento(
+                      clave: clave,
+                      etiqueta: etiqueta,
+                      seleccionado: clave == 'seg-calendario',
+                      onTap: () {},
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+      for (final etiqueta in <String>[
+        'Historial',
+        'Calendario',
+        'Estadísticas',
+      ]) {
+        final texto = tester.widget<Text>(find.text(etiqueta));
+        expect(texto.style?.fontSize, 12);
+        expect(
+          find.ancestor(
+            of: find.text(etiqueta),
+            matching: find.byType(FittedBox),
+          ),
+          findsNothing,
+        );
+      }
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('sin desbordes a 320 dp en mes y semana', (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final vm = await conDatos(FakeHistoryService());
+      await tester.pumpWidget(_app(vm));
+      expect(tester.takeException(), isNull);
+
+      final hoy = FechaCivil.hoy();
+      final plan = FechaCivil.aTexto(DateTime(hoy.year, hoy.month, 20));
+      expect(tester.getSize(find.byKey(ValueKey('celda-$plan'))).height, 48);
+      expect(
+        tester.getSize(find.byKey(ValueKey('cuadro-$plan'))).width,
+        lessThanOrEqualTo(28),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('calendario-semana')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     });
   });
 }

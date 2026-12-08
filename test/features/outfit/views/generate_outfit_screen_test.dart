@@ -206,16 +206,13 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('P18 integra Outfits antes de Perfil, que sigue al final', (
-    tester,
-  ) async {
+  testWidgets('el shell deja Perfil al final (sin Outfits)', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: StyleMateTheme.light(),
         home: const PrivateShell(
           wardrobe: Text('armario'),
           profile: Text('perfil'),
-          outfits: Text('outfits'),
         ),
       ),
     );
@@ -225,20 +222,13 @@ void main() {
     );
     expect(destinos.map((destino) => destino.label).toList(), <String>[
       'Armario',
-      'Outfits',
+      'Historial',
       'Perfil',
     ]);
-    await tester.tap(find.text('Outfits'));
-    await tester.pumpAndSettle();
-    expect(find.text('outfits'), findsOneWidget);
-    expect(find.text('armario'), findsNothing);
-    expect(
-      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-      1,
-    );
     await tester.tap(find.text('Perfil'));
     await tester.pumpAndSettle();
     expect(find.text('perfil'), findsOneWidget);
+    expect(find.text('armario'), findsNothing);
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       2,
@@ -286,51 +276,5 @@ void main() {
     expect(vm.ocasion, isNull);
   });
 
-  testWidgets(
-    'TASK-032: P18 como pestaña no tiene flecha y vuelve por NavigationBar',
-    (tester) async {
-      final vm = await _cargado();
-      vm.setOcasion('trabajo');
-      final observador = _ObservadorP18();
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: StyleMateTheme.light(),
-          navigatorObservers: <NavigatorObserver>[observador],
-          home: PrivateShell(
-            wardrobe: const Text('armario'),
-            profile: const Text('perfil'),
-            outfits: GenerateOutfitScreen(viewModel: vm),
-          ),
-        ),
-      );
 
-      await tester.tap(find.text('Outfits'));
-      await tester.pumpAndSettle();
-      // TASK-032: como pestaña del shell NO hay flecha; el retorno lo hace la
-      // NavigationBar, sin apilar rutas ni duplicar P18.
-      final flecha = find.byKey(const ValueKey('volver-generar-outfit'));
-      expect(flecha, findsNothing);
-      expect(find.bySemanticsLabel('Ir a Mi armario'), findsNothing);
-      expect(
-        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-        1,
-      );
-      expect(observador.pushes, <String>['/']);
-
-      await tester.tap(find.text('Armario'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('armario'), findsOneWidget);
-      expect(
-        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-        0,
-      );
-      expect(observador.pushes, <String>['/']);
-      expect(observador.pops, isEmpty);
-      expect(vm.ocasion, 'trabajo');
-      await tester.tap(find.text('Outfits'));
-      await tester.pumpAndSettle();
-      expect(find.text('Trabajo'), findsWidgets);
-    },
-  );
 }

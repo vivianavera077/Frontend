@@ -268,11 +268,10 @@ class GarmentFormState {
         : _cleanSet(ocasiones as Set<String>);
     // Conservar solo si el valor es válido en la nueva categoría: al pasar de
     // calzado a accesorios (o a estampado) no queda un valor oculto.
-    final canonico = SubcategoriaCatalog.canonico(nextSubcategoria ?? '');
-    final effectiveSubcategoria =
-        SubcategoriaCatalog.opcionesPara(nextCategoria).contains(canonico)
-        ? canonico
-        : null;
+    final effectiveSubcategoria = _normalizarSubcategoria(
+      nextCategoria,
+      nextSubcategoria,
+    );
     return GarmentFormState(
       photo: photo,
       categoria: nextCategoria,
@@ -286,6 +285,24 @@ class GarmentFormState {
       ocasiones: nextOcasiones,
       esFavorita: esFavorita ?? this.esFavorita,
     );
+  }
+
+  /// Normaliza la subcategoría según la categoría: en accesorios admite varios
+  /// IDs canónicos separados por coma (incluido el valor general de cabello);
+  /// en el resto se conserva un único valor válido del catálogo.
+  static String? _normalizarSubcategoria(String categoria, String? valor) {
+    if (valor == null || valor.trim().isEmpty) {
+      return null;
+    }
+    if (categoria == 'accesorios') {
+      final ids = SubcategoriaCatalog.separar(valor)
+          .where(SubcategoriaCatalog.permitidosAccesorios.contains);
+      return ids.isEmpty ? null : SubcategoriaCatalog.unir(ids);
+    }
+    final canonico = SubcategoriaCatalog.canonico(valor);
+    return SubcategoriaCatalog.opcionesPara(categoria).contains(canonico)
+        ? canonico
+        : null;
   }
 
   static const Object _sentinel = Object();

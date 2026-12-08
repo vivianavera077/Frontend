@@ -19,6 +19,7 @@ class _FakeService extends GarmentService {
   int failTimes;
   bool removeError;
   int insertCalls = 0;
+  int updateCalls = 0;
   int removeCalls = 0;
   String? lastUid;
   String? lastPhotoPath;
@@ -78,6 +79,21 @@ class _FakeService extends GarmentService {
     if (removeError) {
       throw Exception('storage');
     }
+  }
+
+  @override
+  Future<Garment> updateGarment({
+    required String uid,
+    required String id,
+    required Map<String, dynamic> campos,
+  }) async {
+    updateCalls++;
+    return Garment.fromMap(<String, dynamic>{
+      'id': id,
+      'photo_path': 'uid-1/foto.png',
+      'categoria': 'calzado',
+      'created_at': '2026-11-21T10:00:00Z',
+    });
   }
 }
 
@@ -142,6 +158,29 @@ void main() {
       expect(ok, isFalse);
       expect(vm.status, RegisterState.error);
       expect(vm.errorMessage, WardrobeMessages.categoryRequired);
+      expect(service.insertCalls, 0);
+    });
+
+    test('en edición, categoría vacía tampoco actualiza', () async {
+      final service = _FakeService();
+      final vm = RegisterViewModel.forEdit(
+        garmentService: service,
+        uid: 'uid-1',
+        garment: Garment.fromMap(<String, dynamic>{
+          'id': 'g-1',
+          'photo_path': 'uid-1/g.png',
+          'categoria': 'calzado',
+          'created_at': '2026-11-21T10:00:00Z',
+        }).copyWith(categoria: ''),
+      );
+      addTearDown(vm.dispose);
+
+      final ok = await vm.save();
+
+      expect(ok, isFalse);
+      expect(vm.status, RegisterState.error);
+      expect(vm.errorMessage, WardrobeMessages.categoryRequired);
+      expect(service.updateCalls, 0);
       expect(service.insertCalls, 0);
     });
 

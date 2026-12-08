@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-// Constantes de autenticación no requeridas en la vista.
 import 'package:stylemate/core/theme/stylemate_theme.dart';
+import 'package:stylemate/core/widgets/stylemate_card.dart';
+import 'package:stylemate/core/widgets/stylemate_header.dart';
 import 'package:stylemate/core/widgets/stylemate_screen.dart';
 import 'package:stylemate/data/services/supabase_auth_gateway.dart';
 import 'package:stylemate/features/auth/view_models/recovery_view_model.dart';
@@ -191,56 +192,60 @@ class _RecoveryNewPasswordScreenState extends State<RecoveryNewPasswordScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        StyleMateTextField(
-          controller: _viewModel.passwordController,
-          label: 'Nueva contraseña',
-          hintText: 'Tu nueva contraseña',
-          errorText: _viewModel.fieldErrors['password'],
-          icon: Icons.lock_outline,
-          obscureText: _viewModel.isObscurePassword,
-          enabled: true,
-          helpText: 'Mínimo 8 caracteres. No compartas tu contraseña.',
-          textInputAction: TextInputAction.next,
-          autofillHints: const [AutofillHints.newPassword],
-          onChanged: (_) => _onFieldChanged(),
-          suffixIcon: IconButton(
-            icon: Icon(
-              _viewModel.isObscurePassword
-                  ? Icons.visibility
-                  : Icons.visibility_off,
-              color: StyleMateTheme.primary,
+        StyleMateCard(
+          child: StyleMateTextField(
+            controller: _viewModel.passwordController,
+            label: 'Nueva contraseña',
+            hintText: 'Tu nueva contraseña',
+            errorText: _viewModel.fieldErrors['password'],
+            icon: Icons.lock_outline,
+            obscureText: _viewModel.isObscurePassword,
+            enabled: true,
+            helpText: 'Mínimo 8 caracteres. No compartas tu contraseña.',
+            textInputAction: TextInputAction.next,
+            autofillHints: const [AutofillHints.newPassword],
+            onChanged: (_) => _onFieldChanged(),
+            suffixIcon: IconButton(
+              icon: Icon(
+                _viewModel.isObscurePassword
+                    ? Icons.visibility
+                    : Icons.visibility_off,
+                color: StyleMateTheme.primary,
+              ),
+              onPressed: _togglePassword,
+              tooltip: _viewModel.isObscurePassword
+                  ? 'Mostrar contraseña'
+                  : 'Ocultar contraseña',
             ),
-            onPressed: _togglePassword,
-            tooltip: _viewModel.isObscurePassword
-                ? 'Mostrar contraseña'
-                : 'Ocultar contraseña',
           ),
         ),
         const SizedBox(height: 16),
-        StyleMateTextField(
-          controller: _viewModel.confirmPasswordController,
-          label: 'Confirmar contraseña',
-          hintText: 'Repite tu contraseña',
-          errorText: _viewModel.fieldErrors['confirmPassword'],
-          icon: Icons.lock_outline,
-          obscureText: _viewModel.isObscureConfirmPassword,
-          enabled: true,
-          helpText: 'Repite la contraseña para confirmarla.',
-          textInputAction: TextInputAction.done,
-          autofillHints: const [AutofillHints.newPassword],
-          onChanged: (_) => _onFieldChanged(),
-          onFieldSubmitted: (_) => _submit(),
-          suffixIcon: IconButton(
-            icon: Icon(
-              _viewModel.isObscureConfirmPassword
-                  ? Icons.visibility
-                  : Icons.visibility_off,
-              color: StyleMateTheme.primary,
+        StyleMateCard(
+          child: StyleMateTextField(
+            controller: _viewModel.confirmPasswordController,
+            label: 'Confirmar contraseña',
+            hintText: 'Repite tu contraseña',
+            errorText: _viewModel.fieldErrors['confirmPassword'],
+            icon: Icons.lock_outline,
+            obscureText: _viewModel.isObscureConfirmPassword,
+            enabled: true,
+            helpText: 'Repite la contraseña para confirmarla.',
+            textInputAction: TextInputAction.done,
+            autofillHints: const [AutofillHints.newPassword],
+            onChanged: (_) => _onFieldChanged(),
+            onFieldSubmitted: (_) => _submit(),
+            suffixIcon: IconButton(
+              icon: Icon(
+                _viewModel.isObscureConfirmPassword
+                    ? Icons.visibility
+                    : Icons.visibility_off,
+                color: StyleMateTheme.primary,
+              ),
+              onPressed: _toggleConfirmPassword,
+              tooltip: _viewModel.isObscureConfirmPassword
+                  ? 'Mostrar contraseña'
+                  : 'Ocultar contraseña',
             ),
-            onPressed: _toggleConfirmPassword,
-            tooltip: _viewModel.isObscureConfirmPassword
-                ? 'Mostrar contraseña'
-                : 'Ocultar contraseña',
           ),
         ),
         const SizedBox(height: 20),
@@ -273,20 +278,24 @@ class _RecoveryNewPasswordScreenState extends State<RecoveryNewPasswordScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        StyleMateTextField(
-          controller: _viewModel.passwordController,
-          label: 'Nueva contraseña',
-          icon: Icons.lock_outline,
-          obscureText: true,
-          enabled: false,
+        StyleMateCard(
+          child: StyleMateTextField(
+            controller: _viewModel.passwordController,
+            label: 'Nueva contraseña',
+            icon: Icons.lock_outline,
+            obscureText: true,
+            enabled: false,
+          ),
         ),
         const SizedBox(height: 16),
-        StyleMateTextField(
-          controller: _viewModel.confirmPasswordController,
-          label: 'Confirmar contraseña',
-          icon: Icons.lock_outline,
-          obscureText: true,
-          enabled: false,
+        StyleMateCard(
+          child: StyleMateTextField(
+            controller: _viewModel.confirmPasswordController,
+            label: 'Confirmar contraseña',
+            icon: Icons.lock_outline,
+            obscureText: true,
+            enabled: false,
+          ),
         ),
         const SizedBox(height: 12),
         const Text(

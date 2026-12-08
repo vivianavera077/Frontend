@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
-import 'package:stylemate/core/widgets/stylemate_catalog_chip.dart';
 import 'package:stylemate/data/services/profile_service.dart';
 import 'package:stylemate/features/profile/models/profile_data.dart';
 import 'package:stylemate/features/profile/view_models/profile_view_model.dart';
@@ -78,34 +77,68 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // El aviso vive en la pestaña Preferencias.
+    await tester.tap(find.byKey(const ValueKey('perfil-segmento-1')));
+    await tester.pumpAndSettle();
 
-    expect(find.text('Aviso de repetición'), findsOneWidget);
+    expect(
+      find.text('Aviso de repetición', skipOffstage: false),
+      findsOneWidget,
+    );
     for (final dias in <int>[3, 7, 14, 30]) {
-      expect(find.byKey(ValueKey('umbral-$dias')), findsOneWidget);
+      expect(
+        find.byKey(ValueKey('chip-$dias'), skipOffstage: false),
+        findsOneWidget,
+      );
     }
-    StyleMateCatalogChip chipDe(int dias) =>
-        tester.widget<StyleMateCatalogChip>(
-          find.ancestor(
-            of: find.byKey(ValueKey('umbral-$dias')),
-            matching: find.byType(StyleMateCatalogChip),
-          ),
-        );
+    ChoiceChip chipDe(int dias) => tester.widget<ChoiceChip>(
+      find.byKey(ValueKey('chip-$dias'), skipOffstage: false),
+    );
     expect(chipDe(7).selected, isTrue);
     expect(chipDe(14).selected, isFalse);
+    expect(chipDe(3).selected, isFalse);
+    expect(chipDe(30).selected, isFalse);
+    // TASK-139: sin visto y con el número completo garantizado (una línea,
+    // sin punto suspensivo) en las cuatro opciones.
+    for (final dias in <int>[3, 7, 14, 30]) {
+      expect(chipDe(dias).showCheckmark, isFalse);
+      final Text numero = tester.widget<Text>(
+        find.descendant(
+          of: find.byKey(ValueKey('chip-$dias'), skipOffstage: false),
+          matching: find.text('$dias', skipOffstage: false),
+        ),
+      );
+      expect(numero.maxLines, 1);
+      expect(numero.softWrap, isFalse);
+      expect(numero.overflow, isNot(TextOverflow.ellipsis));
+    }
+    final double anchoAntes14 = tester
+        .getSize(find.byKey(const ValueKey('chip-14')))
+        .width;
     expect(
       find.text(
         'Te avisaremos si vuelves a usar una combinación dentro de este '
         'periodo. No bloquea ni cuenta guardados sin uso.',
+        skipOffstage: false,
       ),
       findsOneWidget,
     );
 
-    await tester.ensureVisible(find.byKey(const ValueKey('umbral-14')));
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('chip-14'), skipOffstage: false),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('umbral-14')));
+    await tester.tap(
+      find.byKey(const ValueKey('chip-14'), skipOffstage: false),
+    );
     await tester.pumpAndSettle();
     expect(servicio.escritos, <int>[14]);
     expect(chipDe(14).selected, isTrue);
+    // El ancho no cambia al seleccionar: el número completo sigue visible.
+    expect(
+      tester.getSize(find.byKey(const ValueKey('chip-14'))).width,
+      anchoAntes14,
+    );
   });
 
   testWidgets('a 320 dp los chips envuelven sin desbord', (tester) async {
@@ -126,6 +159,8 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('perfil-segmento-1')));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });

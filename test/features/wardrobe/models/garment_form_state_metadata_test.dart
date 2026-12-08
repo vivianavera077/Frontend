@@ -24,11 +24,11 @@ void main() {
       expect(form.subcategoria, isNull);
     });
 
-    test('reutiliza los catálogos de 3 estilos y 11 colores', () {
+    test('reutiliza los catálogos de 3 estilos y 14 colores', () {
       expect(GarmentFormState.estilos, ProfilePreferenceCatalog.estiloIds);
       expect(GarmentFormState.colores, ProfilePreferenceCatalog.colorIds);
       expect(GarmentFormState.estilos, hasLength(3));
-      expect(GarmentFormState.colores, hasLength(11));
+      expect(GarmentFormState.colores, hasLength(14));
     });
 
     test('normaliza nombre, colorId, clima y ocasiones para la base', () {
@@ -69,5 +69,40 @@ void main() {
         expect(cleared.ocasionesValue, isEmpty);
       },
     );
+
+    test('accesorios: guarda varios IDs canónicos en la misma columna', () {
+      final form = metadataState().copyWith(
+        categoria: 'accesorios',
+        subcategoria: 'Aretes, cadena, pulsera',
+      );
+
+      expect(form.subcategoria, 'aretes,cadena,pulsera');
+      // Valor antiguo de un solo ID: se sigue leyendo igual.
+      expect(form.copyWith(subcategoria: 'pulsera').subcategoria, 'pulsera');
+    });
+
+    test('accesorios: cabello general e IDs históricos conviven', () {
+      final form = metadataState().copyWith(
+        categoria: 'accesorios',
+        subcategoria: 'cabello',
+      );
+
+      expect(form.subcategoria, 'cabello');
+      expect(form.copyWith(subcategoria: 'moño').subcategoria, 'mono');
+      expect(
+        form.copyWith(subcategoria: 'lazo, aretes').subcategoria,
+        'lazo,aretes',
+      );
+    });
+
+    test('otras categorías conservan un único valor', () {
+      final form = metadataState().copyWith(
+        categoria: 'calzado',
+        subcategoria: 'tenis',
+      );
+
+      expect(form.subcategoria, 'tenis');
+      expect(form.copyWith(subcategoria: 'tenis, botas').subcategoria, isNull);
+    });
   });
 }

@@ -27,15 +27,15 @@ void main() {
       expect(output.height, 400);
     });
 
-    test('reduce el lado mayor a 2048 manteniendo la proporción', () async {
+    test('reduce el lado mayor al máximo acordado con proporción', () async {
       final bytes = await compressor.compress(
         jpegBytes(solid(3000, 1000)),
         extension: 'jpg',
       );
       final output = img.decodeImage(bytes)!;
-      expect(output.width, 2048);
-      expect(output.height, lessThanOrEqualTo(2048));
-      expect(output.height, greaterThan(600));
+      expect(output.width, PhotoCompressor.maxSide);
+      expect(output.height, lessThanOrEqualTo(PhotoCompressor.maxSide));
+      expect(output.height, greaterThan(200));
     });
 
     test(

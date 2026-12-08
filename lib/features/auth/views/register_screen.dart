@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:stylemate/core/config/supabase_bootstrap.dart';
+import 'package:stylemate/core/theme/stylemate_colors.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
 import 'package:stylemate/core/widgets/stylemate_screen.dart';
 import 'package:stylemate/data/repositories/auth_repository.dart';
@@ -15,11 +16,10 @@ import 'package:stylemate/features/auth/widgets/stylemate_logo.dart';
 
 /// P02 — Registro de cuenta (RF-101 + RF-102).
 ///
-/// Reconstrucción visual/estructural con la misma identidad de `P03` opción D
-/// (`StyleMateScreen`, hero propio, marca agua `StyleMateLogo`, ornamento
-/// registration-local y `AuthCard`). `RegisterViewModel`, `AuthRepository`,
-/// `AuthValidators`, `RegisterStatus`, `_subtitle`, `_openLogin`, estados
-/// éxito/duplicado/configuración y confirmación Supabase no cambian.
+/// Pantalla hermana de `LoginScreen` (TASK-100): mismo lienzo artístico,
+/// filigrana, línea de moda, tokens y ritmo. `RegisterViewModel`,
+/// `AuthRepository`, `AuthValidators`, `RegisterStatus`, `_subtitle`,
+/// `_openLogin`, la confirmación y los estados reales no cambian.
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key, this.repository});
 
@@ -102,134 +102,216 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return StyleMateScreen(
-      maxWidth: 412,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final compact = constraints.maxWidth < 360;
-          final largeText = MediaQuery.textScalerOf(context).scale(1.0) > 1.3;
-          final showWatermark = !compact && !largeText;
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
 
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              _buildHero(
-                context,
-                compact: compact,
-                showWatermark: showWatermark,
-              ),
-              if (SupabaseBootstrap.needsAttention) ...<Widget>[
-                const SizedBox(height: 16),
-                const AuthConfigBanner(),
-              ],
-              SizedBox(height: compact ? 16 : 20),
-              _buildContent(),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildHero(
-    BuildContext context, {
-    required bool compact,
-    required bool showWatermark,
-  }) {
-    final textTheme = Theme.of(context).textTheme;
-    final horizontalPadding = compact ? 16.0 : 20.0;
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(24),
-      child: DecoratedBox(
-        decoration: const BoxDecoration(color: StyleMateTheme.secondary),
-        child: Stack(
-          clipBehavior: Clip.hardEdge,
-          children: <Widget>[
-            Positioned.fill(
-              child: ExcludeSemantics(
+    return Scaffold(
+      // TASK-147: mismo fondo editorial claro que el inicio de sesión. Sin
+      // este Scaffold, el lienzo (translúcido) dejaba ver el negro de la
+      // ventana detrás de la pantalla de registro.
+      backgroundColor: StyleMateColors.surfaceEditorial,
+      resizeToAvoidBottomInset: true,
+      body: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          Positioned.fill(
+            child: ExcludeSemantics(
+              child: IgnorePointer(
                 child: CustomPaint(
-                  painter: const _RegisterOrnamentPainter(),
+                  painter: const _RegisterBackdropPainter(),
                   isComplex: false,
                   willChange: false,
                 ),
               ),
             ),
-            if (showWatermark)
-              Positioned(
-                right: 8,
-                bottom: 8,
-                child: ExcludeSemantics(
-                  child: Opacity(
-                    opacity: 0.055,
-                    child: Image.asset(
-                      StyleMateLogo.assetPath,
-                      width: 112,
-                      height: 76,
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
-                      excludeFromSemantics: true,
-                      errorBuilder: (context, error, stackTrace) =>
-                          const SizedBox.shrink(),
-                    ),
-                  ),
-                ),
-              ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                compact ? 16 : 20,
-                showWatermark ? horizontalPadding + 108 : horizontalPadding,
-                showWatermark ? 84 : (compact ? 16 : 20),
-              ),
-              child: Semantics(
-                container: true,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
+          ),
+          Positioned.fill(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxWidth < 360;
+                final largeText =
+                    MediaQuery.textScalerOf(context).scale(1.0) > 1.3;
+                final showOrnaments = !compact && !largeText;
+                final horizontal = compact ? 20.0 : 24.0;
+
+                return Stack(
+                  fit: StackFit.expand,
                   children: <Widget>[
-                    StyleMateLogo(width: compact ? 132 : 156),
-                    SizedBox(height: compact ? 12 : 16),
-                    Text(
-                      'Crea tu estilo',
-                      textAlign: TextAlign.center,
-                      style: textTheme.labelMedium?.copyWith(
-                        color: StyleMateTheme.primary,
-                        fontWeight: FontWeight.w700,
+                    if (showOrnaments)
+                      Positioned.fill(
+                        child: ExcludeSemantics(
+                          child: IgnorePointer(
+                            child: CustomPaint(
+                              painter: const _RegisterFashionLineArtPainter(),
+                              isComplex: false,
+                              willChange: false,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Crear cuenta',
-                      textAlign: TextAlign.center,
-                      style: textTheme.headlineMedium?.copyWith(
-                        color: StyleMateTheme.contrast,
-                        fontWeight: FontWeight.w700,
-                        height: 1.15,
+                    if (showOrnaments)
+                      Positioned(
+                        right: 12,
+                        bottom: 18,
+                        child: ExcludeSemantics(
+                          child: Opacity(
+                            opacity: 0.06,
+                            child: Image.asset(
+                              StyleMateLogo.assetPath,
+                              width: 116,
+                              height: 78,
+                              fit: BoxFit.contain,
+                              filterQuality: FilterQuality.high,
+                              excludeFromSemantics: true,
+                              errorBuilder: (context, error, stackTrace) =>
+                                  const SizedBox.shrink(),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      _subtitle,
-                      textAlign: TextAlign.center,
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: StyleMateTheme.muted,
-                        height: 1.4,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    ExcludeSemantics(
-                      child: Container(
-                        height: 1,
-                        margin: const EdgeInsets.symmetric(horizontal: 24),
-                        color: StyleMateTheme.cardBorder,
+                    Positioned.fill(
+                      child: StyleMateScreen(
+                        backgroundColor: Colors.transparent,
+                        maxWidth: 412,
+                        padding: EdgeInsets.fromLTRB(
+                          horizontal,
+                          compact ? 24 : 32,
+                          horizontal,
+                          32,
+                        ),
+                        child: _motionAware(
+                          reduceMotion: reduceMotion,
+                          child: Theme(
+                            data: _registerTheme(Theme.of(context)),
+                            child: Semantics(
+                              container: true,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: <Widget>[
+                                  const SizedBox(height: 8),
+                                  const StyleMateLogo(width: 124),
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    'Crea tu estilo',
+                                    textAlign: TextAlign.center,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelMedium
+                                        ?.copyWith(
+                                          color: StyleMateTheme.primary,
+                                          fontWeight: FontWeight.w600,
+                                          letterSpacing: 0.6,
+                                          height: 1.4,
+                                        ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Crear cuenta',
+                                    textAlign: TextAlign.center,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleLarge
+                                        ?.copyWith(
+                                          color: StyleMateTheme.contrast,
+                                          fontWeight: FontWeight.w600,
+                                          height: 1.3,
+                                          letterSpacing: 0.2,
+                                        ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    _subtitle,
+                                    textAlign: TextAlign.center,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(
+                                          color: StyleMateTheme.muted,
+                                          height: 1.45,
+                                        ),
+                                  ),
+                                  if (SupabaseBootstrap
+                                      .needsAttention) ...<Widget>[
+                                    const SizedBox(height: 16),
+                                    const AuthConfigBanner(),
+                                  ],
+                                  const SizedBox(height: 28),
+                                  _buildContent(),
+                                  const SizedBox(height: 24),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ],
-                ),
-              ),
+                );
+              },
             ),
-          ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Igual que en el login aprobado: desaparece con movimiento reducido.
+  Widget _motionAware({required bool reduceMotion, required Widget child}) {
+    if (reduceMotion) {
+      return child;
+    }
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: StyleMateTheme.motionStandard,
+      builder: (context, value, child) =>
+          Opacity(opacity: value, alwaysIncludeSemantics: true, child: child),
+      child: child,
+    );
+  }
+
+  /// Mismo estilo local de campos que el login aprobado; no se tocan los
+  /// componentes compartidos de `core/` ni el `ThemeData` global.
+  ThemeData _registerTheme(ThemeData base) {
+    final edge = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(StyleMateTheme.radiusL14),
+      borderSide: BorderSide(
+        color: StyleMateTheme.cardBorder,
+        width: StyleMateTheme.borderWidth,
+      ),
+    );
+    return base.copyWith(
+      inputDecorationTheme: base.inputDecorationTheme.copyWith(
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 12,
+        ),
+        hintStyle: base.textTheme.bodyMedium?.copyWith(
+          color: StyleMateColors.textTertiary,
+        ),
+        errorStyle: base.textTheme.bodySmall?.copyWith(
+          color: StyleMateTheme.error,
+          fontWeight: FontWeight.w500,
+        ),
+        prefixIconColor: StyleMateTheme.primary.withValues(alpha: 0.72),
+        suffixIconColor: StyleMateTheme.primary,
+        border: edge,
+        enabledBorder: edge,
+        focusedBorder: edge.copyWith(
+          borderSide: BorderSide(
+            color: StyleMateTheme.contrast,
+            width: StyleMateTheme.focusWidth,
+          ),
+        ),
+        errorBorder: edge.copyWith(
+          borderSide: BorderSide(
+            color: StyleMateTheme.error,
+            width: StyleMateTheme.borderWidth,
+          ),
+        ),
+        focusedErrorBorder: edge.copyWith(
+          borderSide: BorderSide(
+            color: StyleMateTheme.error,
+            width: StyleMateTheme.focusWidth,
+          ),
         ),
       ),
     );
@@ -252,126 +334,144 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   Widget _buildForm({bool showError = false, bool loading = false}) {
     final fieldErrors = _viewModel.fieldErrors;
-    return AuthCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (showError) ...<Widget>[
-            AuthAlerta(
-              message:
-                  _viewModel.errorMessage ??
-                  'No se pudo completar el registro. Inténtalo de nuevo.',
-            ),
-            const SizedBox(height: 20),
-          ],
-          StyleMateTextField(
-            controller: _viewModel.nameController,
-            label: 'Nombre',
-            hintText: 'Tu nombre',
-            errorText: loading ? null : fieldErrors['name'],
-            icon: Icons.person_outline,
-            optional: true,
-            helpText:
-                'Lo usamos para personalizar recomendaciones. '
-                'Puedes omitirlo.',
-            enabled: !loading,
-            textInputAction: TextInputAction.next,
-            autofillHints: const <String>[AutofillHints.name],
-            onChanged: (_) => _onFieldChanged(),
+    final label = showError ? 'Reintentar' : 'Registrar cuenta';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (showError) ...<Widget>[
+          AuthAlerta(
+            message:
+                _viewModel.errorMessage ??
+                'No se pudo completar el registro. Inténtalo de nuevo.',
           ),
           const SizedBox(height: 16),
-          StyleMateTextField(
-            controller: _viewModel.emailController,
-            label: 'Correo electrónico',
-            hintText: 'tu@correo.com',
-            errorText: loading ? null : fieldErrors['email'],
-            icon: Icons.mail_outline,
-            keyboardType: TextInputType.emailAddress,
-            helpText: 'Lo usamos para enviarte el correo de verificación.',
-            enabled: !loading,
-            textInputAction: TextInputAction.next,
-            autofillHints: const <String>[AutofillHints.email],
-            onChanged: (_) => _onFieldChanged(),
-          ),
-          const SizedBox(height: 16),
-          StyleMateTextField(
-            controller: _viewModel.passwordController,
-            label: 'Contraseña',
-            hintText: 'Mínimo 8 caracteres',
-            errorText: loading ? null : fieldErrors['password'],
-            icon: Icons.lock_outline,
-            helpText: 'Mínimo 8 caracteres. No la compartas con nadie.',
-            obscureText: _viewModel.isObscurePassword,
-            enabled: !loading,
-            textInputAction: TextInputAction.next,
-            autofillHints: const <String>[AutofillHints.newPassword],
-            onChanged: (_) => _onFieldChanged(),
-            suffixIcon: SizedBox(
-              width: 48,
-              height: 48,
-              child: IconButton(
-                icon: Icon(
-                  _viewModel.isObscurePassword
-                      ? Icons.visibility
-                      : Icons.visibility_off,
-                  color: StyleMateTheme.primary,
-                ),
-                onPressed: loading ? null : _togglePasswordVisibility,
-                tooltip: _viewModel.isObscurePassword
-                    ? 'Mostrar contraseña'
-                    : 'Ocultar contraseña',
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          StyleMateTextField(
-            controller: _viewModel.confirmPasswordController,
-            label: 'Confirmar contraseña',
-            hintText: 'Repite la contraseña',
-            errorText: loading ? null : fieldErrors['confirmPassword'],
-            icon: Icons.lock_outline,
-            helpText: 'Repite la contraseña para confirmarla.',
-            obscureText: _viewModel.isObscureConfirmPassword,
-            enabled: !loading,
-            textInputAction: TextInputAction.done,
-            autofillHints: const <String>[AutofillHints.newPassword],
-            onChanged: (_) => _onFieldChanged(),
-            onFieldSubmitted: (_) => _submit(),
-            suffixIcon: SizedBox(
-              width: 48,
-              height: 48,
-              child: IconButton(
-                icon: Icon(
-                  _viewModel.isObscureConfirmPassword
-                      ? Icons.visibility
-                      : Icons.visibility_off,
-                  color: StyleMateTheme.primary,
-                ),
-                onPressed: loading ? null : _toggleConfirmPasswordVisibility,
-                tooltip: _viewModel.isObscureConfirmPassword
-                    ? 'Mostrar confirmación'
-                    : 'Ocultar confirmación',
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          _buildConsent(enabled: !loading),
-          const SizedBox(height: 16),
-          StyleMateButton(
-            label: showError ? 'Reintentar' : 'Registrar cuenta',
-            onPressed: _viewModel.isFormValid && !loading ? _submit : null,
-            isLoading: loading,
-            enabled: _viewModel.isFormValid && !loading,
-            expand: true,
-          ),
-          const SizedBox(height: 12),
-          _buildLinkToLogin(),
         ],
-      ),
+        StyleMateTextField(
+          controller: _viewModel.nameController,
+          label: 'Nombre',
+          hintText: 'Tu nombre',
+          errorText: loading ? null : fieldErrors['name'],
+          icon: Icons.person_outline,
+          optional: true,
+          helpText:
+              'Lo usamos para personalizar recomendaciones. '
+              'Puedes omitirlo.',
+          enabled: !loading,
+          textInputAction: TextInputAction.next,
+          autofillHints: const <String>[AutofillHints.name],
+          onChanged: (_) => _onFieldChanged(),
+        ),
+        const SizedBox(height: 14),
+        StyleMateTextField(
+          controller: _viewModel.emailController,
+          label: 'Correo electrónico',
+          hintText: 'tu@correo.com',
+          errorText: loading ? null : fieldErrors['email'],
+          icon: Icons.mail_outline,
+          keyboardType: TextInputType.emailAddress,
+          helpText: 'Lo usamos para enviarte el correo de verificación.',
+          enabled: !loading,
+          textInputAction: TextInputAction.next,
+          autofillHints: const <String>[AutofillHints.email],
+          onChanged: (_) => _onFieldChanged(),
+        ),
+        const SizedBox(height: 14),
+        StyleMateTextField(
+          controller: _viewModel.passwordController,
+          label: 'Contraseña',
+          hintText: 'Mínimo 8 caracteres',
+          errorText: loading ? null : fieldErrors['password'],
+          icon: Icons.lock_outline,
+          helpText: 'Mínimo 8 caracteres. No la compartas con nadie.',
+          obscureText: _viewModel.isObscurePassword,
+          enabled: !loading,
+          textInputAction: TextInputAction.next,
+          autofillHints: const <String>[AutofillHints.newPassword],
+          onChanged: (_) => _onFieldChanged(),
+          suffixIcon: SizedBox(
+            width: 48,
+            height: 48,
+            child: IconButton(
+              icon: Icon(
+                _viewModel.isObscurePassword
+                    ? Icons.visibility
+                    : Icons.visibility_off,
+                color: StyleMateTheme.primary,
+              ),
+              onPressed: loading ? null : _togglePasswordVisibility,
+              tooltip: _viewModel.isObscurePassword
+                  ? 'Mostrar contraseña'
+                  : 'Ocultar contraseña',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        StyleMateTextField(
+          controller: _viewModel.confirmPasswordController,
+          label: 'Confirmar contraseña',
+          hintText: 'Repite la contraseña',
+          errorText: loading ? null : fieldErrors['confirmPassword'],
+          icon: Icons.lock_outline,
+          helpText: 'Repite la contraseña para confirmarla.',
+          obscureText: _viewModel.isObscureConfirmPassword,
+          enabled: !loading,
+          textInputAction: TextInputAction.done,
+          autofillHints: const <String>[AutofillHints.newPassword],
+          onChanged: (_) => _onFieldChanged(),
+          onFieldSubmitted: (_) => _submit(),
+          suffixIcon: SizedBox(
+            width: 48,
+            height: 48,
+            child: IconButton(
+              icon: Icon(
+                _viewModel.isObscureConfirmPassword
+                    ? Icons.visibility
+                    : Icons.visibility_off,
+                color: StyleMateTheme.primary,
+              ),
+              onPressed: loading ? null : _toggleConfirmPasswordVisibility,
+              tooltip: _viewModel.isObscureConfirmPassword
+                  ? 'Mostrar confirmación'
+                  : 'Ocultar confirmación',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        // Superficie pequeña y puntual para el consentimiento legal; el
+        // formulario vive directamente sobre el lienzo, sin tarjeta gigante.
+        AuthCard(
+          error: (fieldErrors['terms'] ?? '').isNotEmpty,
+          child: _buildConsent(enabled: !loading),
+        ),
+        const SizedBox(height: 16),
+        StyleMateButton(
+          label: label,
+          loadingLabel: label,
+          semanticLabel: loading ? 'Cargando' : label,
+          onPressed: _viewModel.isFormValid && !loading ? _submit : null,
+          enabled: _viewModel.isFormValid && !loading,
+          isLoading: loading,
+          expand: true,
+          backgroundColor: StyleMateColors.smDeepPurple,
+          foregroundColor: StyleMateColors.smWhite,
+        ),
+        if (loading) ...<Widget>[
+          const SizedBox(height: 8),
+          Semantics(
+            container: true,
+            liveRegion: true,
+            label: 'Cargando',
+            child: const SizedBox.shrink(),
+          ),
+        ],
+        const SizedBox(height: 10),
+        _buildLinkToLogin(loading: loading),
+      ],
     );
   }
 
@@ -455,15 +555,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  Widget _buildLinkToLogin() {
+  Widget _buildLinkToLogin({bool loading = false}) {
     return Align(
       alignment: Alignment.center,
       child: TextButton(
-        onPressed: _openLogin,
+        onPressed: loading ? null : _openLogin,
         style: TextButton.styleFrom(
-          foregroundColor: StyleMateTheme.primaryDark,
+          foregroundColor: StyleMateTheme.primary,
           minimumSize: const Size(48, 48),
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          textStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: StyleMateTheme.primary,
+            fontWeight: FontWeight.w500,
+          ),
         ),
         child: const Text(
           '¿Ya tienes cuenta? Inicia sesión',
@@ -490,35 +594,30 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Widget _buildDuplicate() {
+    void toLogin() {
+      if (Navigator.canPop(context)) {
+        Navigator.pop(context);
+      } else {
+        _openLogin();
+      }
+    }
+
     return AuthCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          const Text(
-            'Crear cuenta',
-            style: TextStyle(
-              fontSize: 28,
-              height: 1.15,
-              fontWeight: FontWeight.w600,
-              color: StyleMateTheme.contrast,
-              letterSpacing: -0.4,
-            ),
-          ),
-          const SizedBox(height: 16),
           AuthAlerta(
             message:
                 _viewModel.duplicateMessage ?? 'Ese correo ya está registrado.',
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           StyleMateButton(
             label: 'Iniciar sesión',
-            onPressed: () {
-              if (Navigator.canPop(context)) {
-                Navigator.pop(context);
-              } else {
-                _openLogin();
-              }
-            },
+            semanticLabel: 'Iniciar sesión',
+            onPressed: toLogin,
+            expand: true,
+            backgroundColor: StyleMateColors.smDeepPurple,
+            foregroundColor: StyleMateColors.smWhite,
           ),
         ],
       ),
@@ -526,73 +625,218 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 }
 
-/// Ornamento lavanda/morado propio de registro; no se comparte con login.
-/// Mismos parámetros de dibujo que `_LoginOrnamentPainter` (alfa 0.12/0.055),
-/// `ExcludeSemantics`, sin contenido informativo. Registration-local.
-class _RegisterOrnamentPainter extends CustomPainter {
-  const _RegisterOrnamentPainter();
+/// Lienzo idéntico al del login aprobado: transición orgánica
+/// rosa/lavanda/blanco cálido, curvas suaves y una mancha difusa.
+class _RegisterBackdropPainter extends CustomPainter {
+  const _RegisterBackdropPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) {
       return;
     }
+    final width = size.width;
+    final height = size.height;
+    final Rect rect = Offset.zero & size;
 
-    final linePaint = Paint()
-      ..color = StyleMateTheme.primary.withValues(alpha: 0.12)
+    final wash = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: <Color>[
+          StyleMateColors.smLavender.withValues(alpha: 0.60),
+          StyleMateColors.surfaceEditorial.withValues(alpha: 0.0),
+          StyleMateColors.smPink.withValues(alpha: 0.13),
+        ],
+        stops: const <double>[0, 0.52, 1],
+      ).createShader(rect);
+    canvas.drawRect(rect, wash);
+
+    final glow = Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(-0.85, -0.75),
+        radius: 0.9,
+        colors: <Color>[
+          StyleMateColors.smPink.withValues(alpha: 0.15),
+          StyleMateColors.smPink.withValues(alpha: 0.0),
+        ],
+      ).createShader(rect);
+    canvas.drawRect(rect, glow);
+
+    final soft = Paint()
+      ..color = StyleMateColors.smPrimary.withValues(alpha: 0.045)
+      ..style = PaintingStyle.fill
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 26);
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(width * 0.86, height * 0.86),
+        width: width * 0.7,
+        height: height * 0.22,
+      ),
+      soft,
+    );
+
+    final curve = Paint()
+      ..color = StyleMateColors.smPrimary.withValues(alpha: 0.09)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2
+      ..strokeWidth = 1.1
       ..strokeCap = StrokeCap.round
       ..isAntiAlias = true;
-    final fillPaint = Paint()
-      ..color = StyleMateTheme.primary.withValues(alpha: 0.055)
+
+    canvas.drawPath(
+      Path()
+        ..moveTo(-width * 0.05, height * 0.24)
+        ..cubicTo(
+          width * 0.24,
+          height * 0.05,
+          width * 0.52,
+          height * 0.34,
+          width * 1.05,
+          height * 0.12,
+        ),
+      curve,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(-width * 0.08, height * 0.86)
+        ..cubicTo(
+          width * 0.30,
+          height * 0.72,
+          width * 0.58,
+          height * 0.98,
+          width * 1.08,
+          height * 0.78,
+        ),
+      curve,
+    );
+
+    final corner = Paint()
+      ..color = StyleMateColors.smLavender.withValues(alpha: 0.2)
       ..style = PaintingStyle.fill
       ..isAntiAlias = true;
-
-    canvas.drawArc(
-      Rect.fromLTWH(
-        -size.width * 0.18,
-        -size.height * 0.24,
-        size.width * 0.58,
-        size.height * 0.66,
-      ),
-      0.25,
-      2.7,
-      false,
-      linePaint,
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, height)
+        ..lineTo(0, height * 0.90)
+        ..quadraticBezierTo(width * 0.30, height * 0.86, width * 0.44, height)
+        ..close(),
+      corner,
     );
-    canvas.drawArc(
-      Rect.fromLTWH(
-        size.width * 0.74,
-        size.height * 0.58,
-        size.width * 0.38,
-        size.height * 0.46,
-      ),
-      3.2,
-      2.5,
-      false,
-      linePaint,
-    );
-    canvas.drawLine(
-      Offset(size.width * 0.05, size.height * 0.76),
-      Offset(size.width * 0.22, size.height * 0.76),
-      linePaint,
-    );
-    canvas.drawCircle(
-      Offset(size.width * 0.91, size.height * 0.14),
-      3,
-      fillPaint,
-    );
-
-    final ornament = Path()
-      ..moveTo(size.width * 0.83, size.height * 0.79)
-      ..lineTo(size.width * 0.86, size.height * 0.74)
-      ..lineTo(size.width * 0.89, size.height * 0.79)
-      ..lineTo(size.width * 0.86, size.height * 0.84)
-      ..close();
-    canvas.drawPath(ornament, fillPaint);
   }
 
   @override
-  bool shouldRepaint(covariant _RegisterOrnamentPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _RegisterBackdropPainter oldDelegate) => false;
+}
+
+/// Misma línea de moda del login aprobado: percha, bolso, aretes y cinta.
+class _RegisterFashionLineArtPainter extends CustomPainter {
+  const _RegisterFashionLineArtPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) {
+      return;
+    }
+    final width = size.width;
+    final height = size.height;
+
+    final ink = Paint()
+      ..color = StyleMateColors.smDeepPurple.withValues(alpha: 0.16)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.3
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..isAntiAlias = true;
+    final faint = Paint()
+      ..color = StyleMateColors.smPrimary.withValues(alpha: 0.12)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..strokeCap = StrokeCap.round
+      ..isAntiAlias = true;
+    final dot = Paint()
+      ..color = StyleMateColors.smPink.withValues(alpha: 0.24)
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
+
+    canvas.drawPath(
+      Path()
+        ..moveTo(width * 0.78, height * 0.08)
+        ..cubicTo(
+          width * 0.80,
+          height * 0.045,
+          width * 0.84,
+          height * 0.045,
+          width * 0.86,
+          height * 0.08,
+        )
+        ..moveTo(width * 0.82, height * 0.075)
+        ..lineTo(width * 0.70, height * 0.15)
+        ..lineTo(width * 0.94, height * 0.15)
+        ..close(),
+      ink,
+    );
+
+    canvas.drawPath(
+      Path()
+        ..moveTo(width * 0.10, height * 0.84)
+        ..lineTo(width * 0.24, height * 0.84)
+        ..quadraticBezierTo(
+          width * 0.25,
+          height * 0.90,
+          width * 0.22,
+          height * 0.90,
+        )
+        ..lineTo(width * 0.12, height * 0.90)
+        ..quadraticBezierTo(
+          width * 0.09,
+          height * 0.90,
+          width * 0.10,
+          height * 0.84,
+        )
+        ..moveTo(width * 0.135, height * 0.84)
+        ..quadraticBezierTo(
+          width * 0.14,
+          height * 0.78,
+          width * 0.17,
+          height * 0.78,
+        )
+        ..quadraticBezierTo(
+          width * 0.20,
+          height * 0.78,
+          width * 0.205,
+          height * 0.84,
+        ),
+      ink,
+    );
+
+    canvas.drawCircle(Offset(width * 0.90, height * 0.30), 3.5, dot);
+    canvas.drawCircle(Offset(width * 0.93, height * 0.34), 2, dot);
+    canvas.drawLine(
+      Offset(width * 0.06, height * 0.36),
+      Offset(width * 0.14, height * 0.36),
+      faint,
+    );
+    canvas.drawLine(
+      Offset(width * 0.06, height * 0.39),
+      Offset(width * 0.11, height * 0.39),
+      faint,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(width * 0.62, height * 0.62)
+        ..cubicTo(
+          width * 0.74,
+          height * 0.56,
+          width * 0.80,
+          height * 0.68,
+          width * 0.96,
+          height * 0.60,
+        ),
+      faint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _RegisterFashionLineArtPainter oldDelegate) =>
+      false;
 }

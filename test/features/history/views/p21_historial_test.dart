@@ -1,6 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
+import 'package:stylemate/core/widgets/stylemate_error_state.dart';
+import 'package:stylemate/core/widgets/stylemate_loading.dart';
+import 'package:stylemate/features/history/data/history_service.dart';
 import 'package:stylemate/features/history/models/history_models.dart';
 import 'package:stylemate/features/history/view_models/historial_view_model.dart';
 import 'package:stylemate/features/history/views/history_detail_screen.dart';
@@ -8,6 +11,7 @@ import 'package:stylemate/features/history/views/history_list_screen.dart';
 import 'package:stylemate/features/history/widgets/history_widgets.dart';
 import 'package:stylemate/features/outfit/models/maquillaje.dart';
 import 'package:stylemate/features/outfit/outfit_routes.dart';
+import 'package:stylemate/features/wardrobe/wardrobe_routes.dart';
 
 import '../support/fake_history_service.dart';
 
@@ -33,11 +37,9 @@ void main() {
     testWidgets('carga con esqueletos y liveRegion', (tester) async {
       final vm = HistorialViewModel(service: FakeHistoryService());
       await tester.pumpWidget(_app(vm));
-      expect(find.byKey(const ValueKey('cargando-historial')), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('esqueleto-historial-0')),
-        findsOneWidget,
-      );
+      // TASK-118: la carga se muestra con el estado compartido del tema.
+      expect(find.byType(StyleMateLoading), findsOneWidget);
+      expect(find.text('Estamos cargando tu historial…'), findsOneWidget);
       await vm.cargar();
       await tester.pumpAndSettle();
       expect(
@@ -53,76 +55,89 @@ void main() {
       final vm = HistorialViewModel(service: servicio);
       await vm.cargar();
       await tester.pumpWidget(_app(vm));
-      expect(find.text('No pudimos cargar tu historial'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('reintentar-historial')),
-        findsOneWidget,
-      );
-      expect(
-        tester
-            .widget<Container>(
-              find.ancestor(
-                of: find.text('No pudimos cargar tu historial'),
-                matching: find.byType(Container),
-              ),
-            )
-            .decoration,
-        isA<BoxDecoration>(),
-      );
+      expect(find.text(HistoryMessages.generic), findsOneWidget);
+      expect(find.byType(StyleMateErrorState), findsOneWidget);
       servicio.fallarOperacion = null;
-      await tester.tap(find.byKey(const ValueKey('reintentar-historial')));
+      await tester.tap(find.text('Reintentar'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('reintentar-historial')), findsNothing);
+      expect(find.byType(StyleMateErrorState), findsNothing);
     });
 
-    testWidgets(
-      'tarjeta compacta: miniaturas reales, estado literal y fechas',
-      (tester) async {
-        final servicio = FakeHistoryService()
-          ..outfits = <ResumenOutfitHistorial>[
-            resumenDePrueba(
-              ultimoUso: '2026-11-18',
-              planes: const <String>['2026-11-20'],
-            ),
-          ];
-        final vm = HistorialViewModel(
-          service: servicio,
-          inventario: inventarioDePrueba(),
-        );
-        await vm.cargar();
-        final abiertos = <String>[];
-        await tester.pumpWidget(
-          _app(vm, onDetalle: (outfit) => abiertos.add(outfit.id)),
-        );
+    testWidgets('tarjeta mínima: miniaturas reales y fecha breve, sin extras', (
+      tester,
+    ) async {
+      final servicio = FakeHistoryService()
+        ..outfits = <ResumenOutfitHistorial>[
+          resumenDePrueba(
+            ultimoUso: '2026-11-18',
+            planes: const <String>['2026-11-20'],
+          ),
+        ];
+      final vm = HistorialViewModel(
+        service: servicio,
+        inventario: inventarioDePrueba(),
+      );
+      await vm.cargar();
+      final abiertos = <String>[];
+      await tester.pumpWidget(
+        _app(vm, onDetalle: (outfit) => abiertos.add(outfit.id)),
+      );
 
-        expect(
-          find.byKey(const ValueKey('tarjeta-historial-o-1')),
-          findsOneWidget,
-        );
-        expect(
-          find.text('Guardado el 14 de noviembre de 2026'),
-          findsOneWidget,
-        );
-        expect(
-          find.text('Último uso: 18 de noviembre de 2026'),
-          findsOneWidget,
-        );
-        expect(
-          find.text('Planificado: 20 de noviembre de 2026'),
-          findsOneWidget,
-        );
-        expect(
-          find.text('Ocasión: Universidad · Clima: Templado'),
-          findsOneWidget,
-        );
-        expect(find.byType(HistorialMiniatura), findsNWidgets(2));
-        expect(find.text('Guardado'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('tarjeta-historial-o-1')),
+        findsOneWidget,
+      );
+      expect(find.text('Guardado el 14 de noviembre de 2026'), findsOneWidget);
+      expect(find.textContaining('Último uso'), findsNothing);
+      expect(find.textContaining('Planificado:'), findsNothing);
+      expect(find.textContaining('Ocasión:'), findsNothing);
+      expect(find.byType(HistorialMiniatura), findsNWidgets(2));
+      expect(find.text('Guardado'), findsNothing);
+      expect(find.text('Ver detalle'), findsNothing);
 
-        await tester.tap(find.byKey(const ValueKey('ver-detalle-o-1')));
-        await tester.pumpAndSettle();
-        expect(abiertos, <String>['o-1']);
-      },
-    );
+      await tester.tap(find.byKey(const ValueKey('tarjeta-historial-o-1')));
+      await tester.pumpAndSettle();
+      expect(abiertos, <String>['o-1']);
+    });
+
+    testWidgets('agrupa por mes: el mes actual arriba y el anterior debajo', (
+      tester,
+    ) async {
+      final hoy = FechaCivil.hoy();
+      final mesActual = DateTime(hoy.year, hoy.month, 3);
+      final mesAnterior = DateTime(hoy.year, hoy.month - 1, 15);
+      String etiqueta(DateTime fecha) {
+        final nombre = FechaCivil.meses[fecha.month - 1];
+        return '${nombre[0].toUpperCase()}${nombre.substring(1)} de '
+            '${fecha.year}';
+      }
+
+      final servicio = FakeHistoryService()
+        ..outfits = <ResumenOutfitHistorial>[
+          ResumenOutfitHistorial(
+            id: 'o-anterior',
+            fechaCreacion: FechaCivil.aTexto(mesAnterior),
+            estado: EstadoHistorial.guardado,
+          ),
+          ResumenOutfitHistorial(
+            id: 'o-actual',
+            fechaCreacion: FechaCivil.aTexto(mesActual),
+            estado: EstadoHistorial.guardado,
+          ),
+        ];
+      final vm = HistorialViewModel(service: servicio);
+      await vm.cargar();
+      await tester.pumpWidget(_app(vm));
+
+      final claveActual = ValueKey<String>('mes-${etiqueta(mesActual)}');
+      final claveAnterior = ValueKey<String>('mes-${etiqueta(mesAnterior)}');
+      expect(find.byKey(claveActual), findsOneWidget);
+      expect(find.byKey(claveAnterior), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byKey(claveActual)).dy,
+        lessThan(tester.getTopLeft(find.byKey(claveAnterior)).dy),
+      );
+    });
 
     testWidgets('recién guardado no muestra uso ni cambia el estado', (
       tester,
@@ -132,7 +147,8 @@ void main() {
       final vm = HistorialViewModel(service: servicio);
       await vm.cargar();
       await tester.pumpWidget(_app(vm));
-      expect(find.text('Guardado'), findsOneWidget);
+      expect(find.textContaining('Guardado el'), findsOneWidget);
+      expect(find.text('Guardado'), findsNothing);
       expect(find.textContaining('Último uso'), findsNothing);
       expect(find.text('Usado'), findsNothing);
       expect(servicio.usos, isEmpty);
@@ -256,5 +272,42 @@ void main() {
       );
       expect(boton.onTap, isNotNull);
     });
+
+    testWidgets(
+      'el historial vacío abre la misma ruta que el «+» del armario',
+      (tester) async {
+        final vm = HistorialViewModel(service: FakeHistoryService());
+        await vm.cargar();
+        final rutas = <RouteSettings>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: StyleMateTheme.light(),
+            onGenerateRoute: (settings) {
+              rutas.add(settings);
+              return MaterialPageRoute<void>(
+                settings: settings,
+                builder: (_) => const Text('destino'),
+              );
+            },
+            home: Scaffold(
+              body: ListenableBuilder(
+                listenable: vm,
+                builder: (_, _) =>
+                    HistoryListScreen(viewModel: vm, onAbrirDetalle: (_) {}),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Generar outfit'));
+        await tester.pumpAndSettle();
+
+        // Misma ruta, argumentos y modo que `_openAddGarment` de Mi armario.
+        expect(rutas, hasLength(1));
+        expect(rutas.single.name, WardrobeRoutes.register);
+        expect(rutas.single.arguments, isNull);
+      },
+    );
   });
 }

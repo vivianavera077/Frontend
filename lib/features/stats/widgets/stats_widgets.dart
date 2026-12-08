@@ -4,7 +4,10 @@
 import 'package:flutter/material.dart' as flutter show Icons;
 import 'package:material_ui/material_ui.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
+import 'package:stylemate/core/theme/stylemate_typography.dart';
+import 'package:stylemate/core/widgets/stylemate_card.dart';
 import 'package:stylemate/core/widgets/stylemate_kpi_card.dart';
+import 'package:stylemate/features/stats/models/stats_models.dart';
 
 /// Compatibilidad con los nombres visibles de M7.
 class StatsTarjeta extends StatelessWidget {
@@ -42,46 +45,111 @@ class StatsTarjeta extends StatelessWidget {
 /// Encabezado de grupo. El rótulo de inventario se repite en cada tarjeta para
 /// que no dependa de una nota lejana al cambiar el filtro (RF-707).
 class StatsEncabezado extends StatelessWidget {
-  const StatsEncabezado({
-    super.key,
-    required this.titulo,
-    required this.detalle,
-  });
+  const StatsEncabezado({super.key, required this.titulo, this.detalle = ''});
 
   final String titulo;
   final String detalle;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    label: '$titulo. $detalle',
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SizedBox(height: 8),
-        Text(
-          titulo,
-          key: ValueKey<String>('seccion-$titulo'),
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 2),
-        Text(detalle, style: Theme.of(context).textTheme.bodySmall),
-        const SizedBox(height: 8),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final visible = detalle.trim();
+    return Semantics(
+      container: true,
+      label: visible.isEmpty ? titulo : '$titulo. $visible',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 8),
+          Text(
+            titulo,
+            key: ValueKey<String>('seccion-$titulo'),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          if (visible.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(visible, style: Theme.of(context).textTheme.bodySmall),
+          ],
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
 }
 
-/// Glosario desplegable con definiciones literales.
+/// Cifra principal del armario actual (TASK-130). Es la métrica más grande de
+/// la pestaña: no depende del periodo y se lee antes que los outfits guardados.
+class StatsPrendasActuales extends StatelessWidget {
+  const StatsPrendasActuales({super.key, required this.cantidad});
+
+  final int cantidad;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      label: 'Prendas actuales, $cantidad',
+      child: StyleMateCard(
+        color: StyleMateTheme.secondary,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Prendas actuales',
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '$cantidad',
+                    style: StyleMateTypography.typeDisplayXL.copyWith(
+                      color: StyleMateTheme.contrast,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            const Icon(
+              flutter.Icons.checkroom,
+              size: 20,
+              color: StyleMateTheme.primary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Hasta [maximo] prendas sin ningún uso confirmado. La ventana rota según el
+/// día civil local para que la selección cambie cada día sin usar azar: dos
+/// consultas del mismo día muestran lo mismo y el orden es reproducible.
+List<UsoPrenda> prendasMenosUsadasDelDia(
+  List<UsoPrenda> prendas, {
+  required DateTime dia,
+  int maximo = 3,
+}) {
+  final sinUso = prendas.where((prenda) => prenda.usos == 0).toList()
+    ..sort((a, b) => a.garmentId.compareTo(b.garmentId));
+  if (sinUso.isEmpty) {
+    return const <UsoPrenda>[];
+  }
+  final indice = (dia.year * 372 + dia.month * 31 + dia.day) % sinUso.length;
+  final rotadas = <UsoPrenda>[
+    ...sinUso.sublist(indice),
+    ...sinUso.sublist(0, indice),
+  ];
+  return List<UsoPrenda>.unmodifiable(rotadas.take(maximo));
+}
+
+/// Glosario desplegable con definiciones literales de las métricas visibles.
 class StatsGlosario extends StatelessWidget {
   const StatsGlosario({super.key});
 
   static const List<(String, String)> definiciones = <(String, String)>[
-    (
-      'Uso real',
-      'Un uso real es un evento que confirmaste: usaste ese outfit. '
-          'Guardarlo o planificarlo no cuenta como uso.',
-    ),
     (
       'Outfit guardado',
       'Una combinación que decidiste conservar. Puede no haberse usado nunca.',
@@ -92,19 +160,13 @@ class StatsGlosario extends StatelessWidget {
           'confirmas que lo usaste.',
     ),
     (
+      'Prenda más usada',
+      'La prenda que aparece en más usos confirmados del periodo.',
+    ),
+    (
       'Prenda menos usada',
-      'La prenda con menos usos confirmados en el periodo. También aparecen '
-          'las que tienen cero usos.',
-    ),
-    (
-      'Color registrado',
-      'El color que guardaste en una prenda de tu armario. Cuenta una vez por '
-          'prenda, la hayas usado o no.',
-    ),
-    (
-      'Color usado',
-      'El color de una prenda que aparece en un uso confirmado del periodo. '
-          'Solo cuenta si hay un uso real.',
+      'Prendas sin ningún uso confirmado en el periodo. Se muestran hasta '
+          'tres y la selección cambia cada día.',
     ),
     (
       'Rotación',

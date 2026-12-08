@@ -1,14 +1,17 @@
-// Fotos reales mediante StyleMatePhoto con URLs firmadas.
-// TASK-009: `flutter.Icons` evita el icono incorrecto de `material_ui`.
-// ignore: deprecated_member_use
 import 'package:flutter/material.dart' as flutter show Icons;
 import 'package:material_ui/material_ui.dart';
 import 'package:stylemate/core/constants/stylemate_constants.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
+import 'package:stylemate/core/widgets/stylemate_action_toolbar.dart';
+import 'package:stylemate/core/widgets/stylemate_availability_badge.dart';
+import 'package:stylemate/core/widgets/stylemate_button.dart';
+import 'package:stylemate/core/widgets/stylemate_card.dart';
+import 'package:stylemate/core/widgets/stylemate_empty_state.dart';
+import 'package:stylemate/core/widgets/stylemate_error_state.dart';
+import 'package:stylemate/core/widgets/stylemate_header.dart';
+import 'package:stylemate/core/widgets/stylemate_loading.dart';
 import 'package:stylemate/core/widgets/stylemate_photo.dart';
-import 'package:stylemate/core/widgets/stylemate_fashion_board.dart';
-// Scaffold conserva SafeArea y scroll propio.
-import 'package:stylemate/features/auth/widgets/auth_header.dart';
+import 'package:stylemate/core/widgets/stylemate_screen.dart';
 import 'package:stylemate/features/history/data/history_service.dart';
 import 'package:stylemate/features/history/models/history_models.dart';
 import 'package:stylemate/features/history/views/history_dialogs.dart';
@@ -21,8 +24,9 @@ import 'package:stylemate/features/outfit/view_models/saved_outfits_view_model.d
 import 'package:stylemate/features/wardrobe/models/garment.dart';
 import 'package:stylemate/features/wardrobe/view_models/wardrobe_view_model.dart';
 
-/// P20 — «Mis outfits guardados» (RF-314). No añade destino a la navegación
-/// inferior: se apila desde P19 o desde Perfil, que sigue siempre al final.
+/// P20 — «Mis outfits guardados» (RF-314). Colección visual de outfits
+/// guardados con corazón superpuesto, disponibilidad, menú de 3 puntos y
+/// «Ver detalle». No añade destino a la navegación inferior.
 class SavedOutfitsScreen extends StatefulWidget {
   SavedOutfitsScreen({
     super.key,
@@ -107,13 +111,10 @@ class _SavedOutfitsScreenState extends State<SavedOutfitsScreen> {
 
   void _volver() {
     final navigator = Navigator.of(context);
-    // Perfil y P19 ya están en la pila del shell: `pop()` conserva su estado.
     if (navigator.canPop()) {
       navigator.pop();
       return;
     }
-    // Ruta directa sin pila: reconstruye el área privada en una sola ruta, sin
-    // depender del historial del navegador ni dejar P20 duplicada.
     widget.onSalirSinPila?.call();
   }
 
@@ -128,68 +129,52 @@ class _SavedOutfitsScreenState extends State<SavedOutfitsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: StyleMateTheme.complementary,
-      body: SafeArea(
-        child: Center(
-          // TASK-046: ancho máximo; a 320 dp no desborda.
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: StyleMateConstants.appMaxWidth.toDouble(),
-            ),
-            child: SingleChildScrollView(
-              // TASK-032: flecha a 8 dp de la SafeArea; el contenido mantiene
-              // su margen de 24 dp.
-              padding: const EdgeInsets.fromLTRB(8, 16, 16, 32),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Semantics(
-                      button: true,
-                      label: _etiquetaVolver,
-                      excludeSemantics: true,
-                      // TASK-023/Fase A: solo icono; la etiqueta sigue viva en
-                      // tooltip y Semantics, sin texto visible junto a la flecha.
-                      child: SizedBox(
-                        width: 48,
-                        height: 48,
-                        child: IconButton(
-                          key: const ValueKey('volver-propuestas'),
-                          tooltip: _etiquetaVolver,
-                          icon: const Icon(
-                            flutter.Icons.arrow_back,
-                            color: StyleMateTheme.primary,
-                          ),
-                          onPressed: _volver,
-                        ),
-                      ),
-                    ),
+    return StyleMateScreen(
+      appBar: null,
+      padding: const EdgeInsets.fromLTRB(8, 16, 16, 32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Semantics(
+              button: true,
+              label: _etiquetaVolver,
+              excludeSemantics: true,
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: IconButton(
+                  key: const ValueKey('volver-propuestas'),
+                  tooltip: _etiquetaVolver,
+                  icon: const Icon(
+                    flutter.Icons.arrow_back,
+                    color: StyleMateTheme.primary,
                   ),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const SizedBox(height: 4),
-                        const StyleMateHeader(
-                          kicker: 'Outfits',
-                          title: 'Mis outfits guardados',
-                          subtitle:
-                              'Conjuntos que guardaste desde tus propuestas, '
-                              'con las fotos de tus prendas.',
-                        ),
-                        const SizedBox(height: 20),
-                        _contenido(),
-                      ],
-                    ),
-                  ),
-                ],
+                  onPressed: _volver,
+                ),
               ),
             ),
           ),
-        ),
+          Padding(
+            padding: const EdgeInsets.only(left: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 4),
+                StyleMateHeader(
+                  kicker: 'Outfits',
+                  title: 'Mis outfits guardados',
+                  subtitle:
+                      'Conjuntos que guardaste desde tus propuestas, '
+                      'con las fotos de tus prendas.',
+                ),
+                const SizedBox(height: 20),
+                _contenido(),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -197,152 +182,29 @@ class _SavedOutfitsScreenState extends State<SavedOutfitsScreen> {
   Widget _contenido() {
     switch (widget.viewModel.estado) {
       case EstadoGuardados.cargando:
-        return _cargando();
+        return StyleMateLoading(
+            message: 'Estamos cargando tus outfits guardados…');
       case EstadoGuardados.listo:
         return _lista();
       case EstadoGuardados.vacio:
         return _vacio();
       case EstadoGuardados.error:
-        return _error();
+        return StyleMateErrorState(
+          message: widget.viewModel.mensajeError ??
+              'No pudimos cargar tus outfits guardados.',
+          onRetry: widget.viewModel.cargar,
+        );
     }
   }
 
-  Widget _cargando() {
-    return Semantics(
-      liveRegion: true,
-      label: 'Estamos cargando tus outfits guardados…',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'Estamos cargando tus outfits guardados…',
-            key: ValueKey<String>('cargando-guardados'),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: StyleMateTheme.contrast,
-            ),
-          ),
-          const SizedBox(height: 18),
-          for (var i = 0; i < 2; i++) ...[
-            Container(
-              key: ValueKey<String>('esqueleto-guardado-$i'),
-              height: 92,
-              decoration: BoxDecoration(
-                color: StyleMateTheme.disabledBackground,
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
-        ],
-      ),
-    );
-  }
-
   Widget _vacio() {
-    return Semantics(
-      liveRegion: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (widget.viewModel.avisoEliminar != null)
-            _franjaExitoEliminar(widget.viewModel.avisoEliminar!),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: StyleMateTheme.secondary,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Text(
-              'Todavía no tienes outfits guardados.',
-              key: ValueKey<String>('sin-guardados'),
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: StyleMateTheme.contrast,
-                height: 1.4,
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Cuando una propuesta te guste, pulsa «Guardar outfit» y aparecerá '
-            'aquí con las fotos de tus prendas.',
-            style: TextStyle(fontSize: 12, color: StyleMateTheme.muted),
-          ),
-          const SizedBox(height: 18),
-          SizedBox(
-            height: StyleMateConstants.buttonHeight,
-            child: FilledButton(
-              key: const ValueKey('ver-propuestas'),
-              onPressed: _verPropuestas,
-              style: FilledButton.styleFrom(
-                backgroundColor: StyleMateTheme.contrast,
-              ),
-              child: const Text('Generar outfit'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _error() {
-    return Semantics(
-      liveRegion: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: StyleMateTheme.secondary,
-              borderRadius: BorderRadius.circular(14),
-              border: const Border(
-                left: BorderSide(color: StyleMateTheme.primary, width: 4),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'No pudimos cargar tus outfits guardados',
-                  key: ValueKey<String>('error-guardados'),
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: StyleMateTheme.contrast,
-                    height: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  widget.viewModel.mensajeError ??
-                      SavedOutfitMessages.loadError,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: StyleMateTheme.contrast,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          SizedBox(
-            height: StyleMateConstants.buttonHeight,
-            child: FilledButton(
-              key: const ValueKey('reintentar-guardados'),
-              onPressed: widget.viewModel.cargar,
-              style: FilledButton.styleFrom(
-                backgroundColor: StyleMateTheme.contrast,
-              ),
-              child: const Text('Reintentar'),
-            ),
-          ),
-        ],
-      ),
+    return StyleMateEmptyState(
+      title: 'Todavía no tienes outfits guardados.',
+      message: 'Cuando una propuesta te guste, pulsa «Guardar outfit» y '
+          'aparecerá aquí con las fotos de tus prendas.',
+      icon: Icons.bookmark_border,
+      actionLabel: 'Generar outfit',
+      onAction: _verPropuestas,
     );
   }
 
@@ -425,7 +287,6 @@ class _SavedOutfitsScreenState extends State<SavedOutfitsScreen> {
   Future<void> _marcarComoUsado(SavedOutfit outfit) async {
     if (!widget.viewModel.puedeMarcarComoUsado(outfit.id)) return;
     final hoy = hoyEcuador();
-    // Nace al abrir el diálogo y se conserva en ViewModel para retry/idempotencia.
     final solicitudId =
         'usado-${outfit.id}-${DateTime.now().microsecondsSinceEpoch}';
     final fecha = await pedirFechaUso(context: context, hoy: hoy);
@@ -438,15 +299,11 @@ class _SavedOutfitsScreenState extends State<SavedOutfitsScreen> {
     );
   }
 
-  /// TASK-025/Fase C (D8): nombre/fecha tal como ya los muestra la tarjeta.
-  /// Nunca se construye un formato nuevo ni se muestra el `outfit.id`.
   String _etiquetaLegible(SavedOutfit outfit) {
     final fecha = outfit.fechaSeleccionada?.trim() ?? '';
     return fecha.isEmpty ? 'Outfit guardado' : 'Outfit del $fecha';
   }
 
-  /// TASK-025/Fase C: menú emergente con UNA sola opción. Escape y el foco de
-  /// retorno los gestiona `PopupMenuButton`; no se añade bottom sheet.
   Widget _menuEliminar(SavedOutfit outfit) {
     final etiqueta = _etiquetaLegible(outfit);
     return Semantics(
@@ -487,8 +344,6 @@ class _SavedOutfitsScreenState extends State<SavedOutfitsScreen> {
     );
   }
 
-  /// TASK-025/Fase C (D7): diálogo centrado, foco inicial en «Cancelar» y
-  /// `barrierDismissible: false`. Cancelar y Escape no cambian la lista.
   Future<void> _confirmarEliminar(SavedOutfit outfit) async {
     final etiqueta = _etiquetaLegible(outfit);
     final confirma = await showDialog<bool>(
@@ -585,7 +440,7 @@ class _SavedOutfitsScreenState extends State<SavedOutfitsScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              viewModel.mensajeErrorEliminar ?? mensajeEliminarError,
+              viewModel.mensajeErrorEliminar ?? 'No pudimos eliminar el outfit.',
               style: const TextStyle(
                 fontSize: 12,
                 color: StyleMateTheme.contrast,
@@ -595,12 +450,11 @@ class _SavedOutfitsScreenState extends State<SavedOutfitsScreen> {
             const SizedBox(height: 8),
             SizedBox(
               height: 48,
-              child: OutlinedButton(
+              child: StyleMateButton(
                 key: const ValueKey<String>('reintentar-eliminar'),
-                // D5: reabre la confirmación del MISMO outfit; nunca borra
-                // sin confirmación.
+                label: 'Reintentar',
+                variant: StyleMateButtonType.secondary,
                 onPressed: () => _confirmarEliminar(outfit),
-                child: const Text('Reintentar'),
               ),
             ),
           ],
@@ -620,60 +474,56 @@ class _SavedOutfitsScreenState extends State<SavedOutfitsScreen> {
       if (clima.isNotEmpty || climaId.isNotEmpty)
         'Clima: ${clima.isEmpty ? climaId : clima}',
     ].join(' · ');
-    return StyleMateFashionBoard(
+    return StyleMateCard(
       key: ValueKey<String>('guardado-${outfit.id}'),
-      padding: const EdgeInsets.all(12),
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    _etiquetaLegible(outfit),
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: StyleMateTheme.contrast,
-                    ),
+      semanticLabel: _etiquetaLegible(outfit),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _etiquetaLegible(outfit),
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: StyleMateTheme.contrast,
                   ),
                 ),
-                const SizedBox(width: 8),
-                _menuEliminar(outfit),
-              ],
-            ),
-            if (contexto.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                contexto,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: StyleMateTheme.muted,
-                  height: 1.4,
-                ),
               ),
+              const SizedBox(width: 8),
+              _menuEliminar(outfit),
             ],
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                for (final item in outfit.itemsOrdenados)
-                  _miniatura(item, viewModel),
-              ],
+          ),
+          if (contexto.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              contexto,
+              style: const TextStyle(
+                fontSize: 12,
+                color: StyleMateTheme.muted,
+                height: 1.4,
+              ),
             ),
-            const SizedBox(height: 8),
-            _estadoYMarcarUsado(outfit, viewModel),
-            // TASK-051/P20: se muestra la instantánea guardada, sin volver a
-            // calcular el consejo con las preferencias actuales (RF-507).
-            if (outfit.maquillaje != null) ...[
-              const SizedBox(height: 12),
-              MaquillajeDetalle(maquillaje: outfit.maquillaje!),
-            ],
           ],
-        ),
-      ],
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              for (final item in outfit.itemsOrdenados)
+                _miniatura(item, viewModel),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _estadoYMarcarUsado(outfit, viewModel),
+          if (outfit.maquillaje != null) ...[
+            const SizedBox(height: 12),
+            MaquillajeDetalle(maquillaje: outfit.maquillaje!),
+          ],
+        ],
+      ),
     );
   }
 
@@ -707,21 +557,14 @@ class _SavedOutfitsScreenState extends State<SavedOutfitsScreen> {
             ),
             SizedBox(
               height: 48,
-              child: TextButton.icon(
+              child: StyleMateButton(
                 key: ValueKey<String>('marcar-usado-${outfit.id}'),
+                label: enCurso ? 'Marcando…' : 'Marcar como usado',
+                variant: StyleMateButtonType.secondary,
+                icon: flutter.Icons.check_circle_outline,
                 onPressed: viewModel.puedeMarcarComoUsado(outfit.id)
                     ? () => _marcarComoUsado(outfit)
                     : null,
-                icon: const Icon(flutter.Icons.check_circle_outline, size: 16),
-                label: Text(
-                  enCurso ? 'Marcando…' : 'Marcar como usado',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: StyleMateTheme.contrast,
-                    height: 1.3,
-                  ),
-                ),
               ),
             ),
           ],
@@ -749,9 +592,10 @@ class _SavedOutfitsScreenState extends State<SavedOutfitsScreen> {
         if (viewModel.puedeReintentarUso(outfit.id))
           SizedBox(
             height: 48,
-            child: TextButton(
+            child: StyleMateButton(
+              label: 'Reintentar uso',
+              variant: StyleMateButtonType.secondary,
               onPressed: () => viewModel.reintentarUso(outfit.id),
-              child: const Text('Reintentar uso'),
             ),
           ),
       ],

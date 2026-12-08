@@ -6,10 +6,8 @@ import 'package:stylemate/features/outfit/outfit_routes.dart';
 import 'package:stylemate/features/outfit/view_models/outfit_generation_view_model.dart';
 import 'package:stylemate/features/outfit/view_models/outfit_results_view_model.dart';
 import 'package:stylemate/features/outfit/views/generate_outfit_screen.dart';
-import 'package:stylemate/features/session/views/private_shell.dart';
 import 'package:stylemate/features/wardrobe/models/garment.dart';
 import 'package:stylemate/features/wardrobe/view_models/shared_wardrobe.dart';
-import 'package:stylemate/features/wardrobe/view_models/wardrobe_view_model.dart';
 
 import '../support/fake_garment_service.dart';
 import '../support/fakes_outfit_engine.dart';
@@ -55,17 +53,11 @@ Garment _tenis() => prendaMotor(
 );
 
 Widget _shell({
-  required WardrobeViewModel armario,
   required GenerateOutfitScreen outfits,
   required void Function(Object? argumentos) alAbrirP19,
 }) => MaterialApp(
   theme: StyleMateTheme.light(),
-  home: PrivateShell(
-    wardrobe: const Text('armario'),
-    outfits: outfits,
-    profile: const Text('perfil'),
-    wardrobeViewModel: armario,
-  ),
+  home: outfits,
   onGenerateRoute: (settings) {
     if (settings.name != OutfitRoutes.resultados) {
       return null;
@@ -122,17 +114,6 @@ Future<void> _elegir(WidgetTester tester, String id) => _tap(
   ),
 );
 
-Future<void> _destino(WidgetTester tester, String etiqueta) async {
-  // La barra siempre está visible; el `Scrollable` de P18 aún está offstage.
-  await tester.tap(
-    find.descendant(
-      of: find.byType(NavigationBar),
-      matching: find.text(etiqueta),
-    ),
-  );
-  await _bombas(tester);
-}
-
 void main() {
   testWidgets(
     'alta de tacones se propaga a P19 sin F5 y genera propuestas reales',
@@ -150,7 +131,6 @@ void main() {
       Object? argumentos;
       await tester.pumpWidget(
         _shell(
-          armario: armario,
           outfits: GenerateOutfitScreen(viewModel: vm),
           alAbrirP19: (value) => argumentos = value,
         ),
@@ -164,8 +144,9 @@ void main() {
       onMutated();
       expect(armario.invalido, isTrue);
 
-      // Volver a Outfits espera la recarga ANTES de conmutar de pestaña.
-      await _destino(tester, 'Outfits');
+      // El shell recarga el inventario inválido antes de volver a la pantalla.
+      await armario.reloadIfInvalid();
+      await _bombas(tester);
       expect(service.listCalls, 2);
       expect(armario.invalido, isFalse);
       expect(

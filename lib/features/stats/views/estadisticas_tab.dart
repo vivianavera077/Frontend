@@ -1,21 +1,23 @@
-// P23 — Estadísticas. TERCERA sección de la pestaña «Historial» existente:
-// sin ruta nueva, sin cuarto destino en la NavigationBar y sin logotipo extra.
-// Todas las cifras proceden de GET /api/v1/stats con el JWT de la sesión.
-// TASK-009: `flutter.Icons` evita el glifo incorrecto de `material_ui`.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' as flutter show Icons;
 import 'package:material_ui/material_ui.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
-import 'package:stylemate/core/widgets/stylemate_catalog_chip.dart';
+import 'package:stylemate/core/widgets/stylemate_button.dart';
+import 'package:stylemate/core/widgets/stylemate_error_state.dart';
+import 'package:stylemate/core/widgets/stylemate_kpi_card.dart';
+import 'package:stylemate/core/widgets/stylemate_loading.dart';
+import 'package:stylemate/core/widgets/stylemate_screen.dart';
 import 'package:stylemate/features/history/models/history_models.dart';
 import 'package:stylemate/features/history/widgets/history_widgets.dart';
-import 'package:stylemate/features/stats/data/stats_service.dart';
 import 'package:stylemate/features/stats/models/stats_models.dart';
 import 'package:stylemate/features/stats/view_models/estadisticas_view_model.dart';
 import 'package:stylemate/features/stats/widgets/stats_charts.dart';
 import 'package:stylemate/features/stats/widgets/stats_widgets.dart';
-import 'package:stylemate/features/stats/widgets/stylemate_dashboard.dart';
 
+/// P23 — Estadísticas del dashboard (RF-701…RF-707).
+///
+/// KPI compactos, gráficos de barras y anillo de rotación, leyendas claras,
+/// filtros temporales y datos reales del backend. Nunca pinta cifras ficticias.
 class EstadisticasTab extends StatefulWidget {
   const EstadisticasTab({
     super.key,
@@ -27,12 +29,9 @@ class EstadisticasTab extends StatefulWidget {
 
   final EstadisticasViewModel viewModel;
 
-  /// Miniaturas y nombres reales del inventario propio de la sesión (M6/P20).
-  /// Nunca se consulta una foto externa ni de otra cuenta.
   final String? Function(String garmentId)? fotoDe;
   final String Function(String garmentId)? etiquetaDe;
 
-  /// Conmuta a la sección Guardados de Historial, sin rutas nuevas.
   final VoidCallback? onVerGuardados;
 
   @override
@@ -62,14 +61,16 @@ class _EstadisticasTabState extends State<EstadisticasTab> {
   @override
   Widget build(BuildContext context) {
     final vm = widget.viewModel;
-    return SingleChildScrollView(
-      key: const ValueKey<String>('p23-scroll'),
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+    return StyleMateScreen(
+      appBar: null,
+      // TASK-144: la pestaña ya vive bajo la cabecera de Historial; sin margen
+      // superior extra el encabezado y su contenido quedan más arriba.
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _cabecera(vm),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           _filtros(vm),
           const SizedBox(height: 8),
           Text(
@@ -92,13 +93,26 @@ class _EstadisticasTabState extends State<EstadisticasTab> {
               ),
             ),
           ],
-          const SizedBox(height: 12),
-          switch (vm.estado) {
-            EstadoCargaEstadisticas.cargando => _cargando(),
-            EstadoCargaEstadisticas.error => _error(vm),
-            EstadoCargaEstadisticas.listo ||
-            EstadoCargaEstadisticas.vacio => _contenido(vm, vm.snapshot),
-          },
+          const SizedBox(height: 8),
+          if (vm.estado == EstadoCargaEstadisticas.cargando)
+            KeyedSubtree(
+              key: const ValueKey<String>('stats-cargando'),
+              child: StyleMateLoading(message: 'Preparando tus estadísticas…'),
+            )
+          else if (vm.estado == EstadoCargaEstadisticas.error) ...[
+            KeyedSubtree(
+              key: const ValueKey<String>('stats-error'),
+              child: _error(vm),
+            ),
+            // Un error de refresco no borra las cifras ya cargadas: se
+            // muestran como «Datos anteriores» y el reintento conserva el
+            // filtro. Sin datos previos no se pinta ninguna cifra.
+            if (vm.datosAnteriores && vm.snapshot != null) ...[
+              const SizedBox(height: 12),
+              _contenido(vm, vm.snapshot),
+            ],
+          ] else
+            _contenido(vm, vm.snapshot),
         ],
       ),
     );
@@ -142,42 +156,100 @@ class _EstadisticasTabState extends State<EstadisticasTab> {
   Widget _filtros(EstadisticasViewModel vm) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          StyleMateCatalogChip(
-            value: 'stats-7',
-            label: '7 días',
-            selected: vm.tipo == TipoPeriodoStats.siete,
-            onSelected: (_) => vm.seleccionarPreset(TipoPeriodoStats.siete),
-          ),
-          StyleMateCatalogChip(
-            value: 'stats-30',
-            label: '30 días',
-            selected: vm.tipo == TipoPeriodoStats.treinta,
-            onSelected: (_) => vm.seleccionarPreset(TipoPeriodoStats.treinta),
-          ),
-          StyleMateCatalogChip(
-            value: 'stats-90',
-            label: '90 días',
-            selected: vm.tipo == TipoPeriodoStats.noventa,
-            onSelected: (_) => vm.seleccionarPreset(TipoPeriodoStats.noventa),
-          ),
-          StyleMateCatalogChip(
-            value: 'stats-personalizado',
-            label: 'Personalizado',
-            selected: vm.esPersonalizado,
-            onSelected: (_) => vm.seleccionarPersonalizado(),
-          ),
-        ],
-      ),
-      if (vm.esPersonalizado) ...[
+      _selectorPeriodo(vm),
+      if (vm.editandoPersonalizado) ...[
         const SizedBox(height: 8),
         _rangoPersonalizado(vm),
       ],
     ],
   );
+
+  /// TASK-130: botones compactos. Si las cuatro etiquetas caben en una línea se
+  /// muestran juntas; si no, 7/30/90 arriba y «Personalizado» debajo.
+  Widget _selectorPeriodo(EstadisticasViewModel vm) {
+    final opciones =
+        <({String clave, String etiqueta, TipoPeriodoStats? tipo})>[
+          (clave: 'stats-7', etiqueta: '7 días', tipo: TipoPeriodoStats.siete),
+          (
+            clave: 'stats-30',
+            etiqueta: '30 días',
+            tipo: TipoPeriodoStats.treinta,
+          ),
+          (
+            clave: 'stats-90',
+            etiqueta: '90 días',
+            tipo: TipoPeriodoStats.noventa,
+          ),
+          (clave: 'stats-personalizado', etiqueta: 'Personalizado', tipo: null),
+        ];
+
+    Widget boton(({String clave, String etiqueta, TipoPeriodoStats? tipo}) o) {
+      final seleccionado = o.tipo == null
+          ? vm.esPersonalizado
+          : vm.tipo == o.tipo;
+      return HistorialSegmento(
+        clave: o.clave,
+        etiqueta: o.etiqueta,
+        seleccionado: seleccionado,
+        onTap: () {
+          if (o.tipo == null) {
+            vm.seleccionarPersonalizado();
+          } else {
+            vm.seleccionarPreset(o.tipo!);
+          }
+        },
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final anchoNecesario =
+            opciones.fold<double>(
+              0,
+              (suma, opcion) =>
+                  suma + _anchoEtiqueta(context, opcion.etiqueta) + 16,
+            ) +
+            3 * 6;
+        if (anchoNecesario <= constraints.maxWidth) {
+          return Row(
+            children: [
+              for (var i = 0; i < opciones.length; i++) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(child: boton(opciones[i])),
+              ],
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                for (var i = 0; i < 3; i++) ...[
+                  if (i > 0) const SizedBox(width: 6),
+                  Expanded(child: boton(opciones[i])),
+                ],
+              ],
+            ),
+            const SizedBox(height: 6),
+            Row(children: [Expanded(child: boton(opciones[3]))]),
+          ],
+        );
+      },
+    );
+  }
+
+  double _anchoEtiqueta(BuildContext context, String texto) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: texto,
+        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    return painter.width;
+  }
 
   Widget _rangoPersonalizado(EstadisticasViewModel vm) {
     final hoyLocal = FechaCivil.desdeTexto(vm.hoy) ?? FechaCivil.hoy();
@@ -200,12 +272,11 @@ class _EstadisticasTabState extends State<EstadisticasTab> {
           alElegir: vm.cambiarHasta,
         ),
         const SizedBox(height: 8),
-        HistorialFilaBoton(
-          etiqueta: 'Aplicar',
-          icono: flutter.Icons.check,
+        StyleMateButton(
+          key: const ValueKey<String>('stats-aplicar'),
+          label: 'Aplicar',
+          icon: flutter.Icons.check,
           onPressed: vm.puedeAplicar ? vm.aplicarPersonalizado : null,
-          habilitado: vm.puedeAplicar,
-          clave: 'stats-aplicar',
         ),
       ],
     );
@@ -260,28 +331,10 @@ class _EstadisticasTabState extends State<EstadisticasTab> {
     );
   }
 
-  Widget _cargando() => KeyedSubtree(
-    key: const ValueKey<String>('stats-cargando'),
-    child: HistorialFranja(
-      texto: 'Preparando tus estadísticas…',
-      icono: flutter.Icons.hourglass_empty,
-    ),
-  );
-
-  Widget _error(EstadisticasViewModel vm) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      KeyedSubtree(
-        key: const ValueKey<String>('stats-error'),
-        child: HistorialFranja(
-          texto: vm.mensajeError ?? StatsMessages.generic,
-          icono: flutter.Icons.info_outline,
-          etiquetaAccion: 'Reintentar',
-          onAccion: vm.reintentar,
-        ),
-      ),
-      if (vm.snapshot != null) _contenido(vm, vm.snapshot),
-    ],
+  Widget _error(EstadisticasViewModel vm) => StyleMateErrorState(
+    message: vm.mensajeError ?? 'No pudimos cargar tus estadísticas.',
+    onRetry: vm.reintentar,
+    onBack: () {},
   );
 
   Widget _contenido(EstadisticasViewModel vm, StatsSnapshot? snapshot) {
@@ -289,143 +342,125 @@ class _EstadisticasTabState extends State<EstadisticasTab> {
       return _sinUsos();
     }
     final total = snapshot.totales;
-    final extras = snapshot is StyleMateStatsSnapshot ? snapshot : null;
-    return StyleMateDashboard(
-      title: 'Datos de uso real',
-      subtitle: 'Solo usos confirmados; planificaciones no cuentan.',
+    // TASK-130: una sola prenda en «Más usada» y hasta tres nunca usadas,
+    // rotando la selección cada día civil.
+    final masUsada = snapshot.usosPorPrenda.isEmpty
+        ? null
+        : snapshot.usosPorPrenda.reduce((a, b) => b.usos > a.usos ? b : a);
+    final menosUsadas = prendasMenosUsadasDelDia(
+      snapshot.menosUsadas,
+      dia: FechaCivil.hoy(),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (vm.datosAnteriores)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 8),
-                child: Text(
-                  'Datos anteriores',
-                  key: ValueKey<String>('stats-datos-anteriores'),
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: StyleMateTheme.contrast,
-                  ),
+        if (vm.datosAnteriores)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Datos anteriores',
+              key: ValueKey<String>('stats-datos-anteriores'),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: StyleMateTheme.contrast,
+              ),
+            ),
+          ),
+        const StatsEncabezado(titulo: 'Tu armario actual'),
+        StatsPrendasActuales(
+          key: const ValueKey('stats-prendas-actuales'),
+          cantidad: total.prendasActuales,
+        ),
+        const SizedBox(height: 8),
+        StyleMateKpiCard(
+          key: const ValueKey('stats-outfits-guardados'),
+          title: 'Outfits guardados',
+          value: '${total.outfitsGuardados}',
+          icon: flutter.Icons.bookmark,
+        ),
+        StatsEncabezado(titulo: 'En el periodo', detalle: vm.periodoVisible),
+        _filasDeTarjetas(<Widget>[
+          StyleMateKpiCard(
+            key: const ValueKey('stats-usados-distintos'),
+            title: 'Outfits usados (distintos)',
+            value: '${total.outfitsUsadosDistintos}',
+            icon: flutter.Icons.check_circle,
+          ),
+          StyleMateKpiCard(
+            key: const ValueKey('stats-registros-uso'),
+            title: 'Registros de uso',
+            value: '${total.eventosUso}',
+            icon: flutter.Icons.history,
+          ),
+        ]),
+        if (total.planificados != null ||
+            total.outfitsPlanificadosDistintos != null ||
+            total.sinUsar != null)
+          _filasDeTarjetas(<Widget>[
+            if (total.planificados != null)
+              StyleMateKpiCard(
+                key: const ValueKey('stats-planificados'),
+                title: 'Planificados',
+                value: '${total.planificados}',
+                icon: flutter.Icons.calendar_month,
+              ),
+            if (total.outfitsPlanificadosDistintos != null)
+              StyleMateKpiCard(
+                key: const ValueKey('stats-planificados-distintos'),
+                title: 'Outfits planificados (distintos)',
+                value: '${total.outfitsPlanificadosDistintos}',
+                icon: flutter.Icons.event,
+              ),
+            if (total.sinUsar != null)
+              StyleMateKpiCard(
+                key: const ValueKey('stats-sin-usar'),
+                title: 'Sin usar',
+                value: '${total.sinUsar}',
+                icon: flutter.Icons.remove,
+              ),
+          ]),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: StyleMateTheme.complementary,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: StyleMateTheme.cardBorder),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Rotación',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: StyleMateTheme.contrast,
                 ),
               ),
-            const StatsEncabezado(
-              titulo: 'Tu armario hoy',
-              detalle: 'Total actual · no cambia con el filtro',
-            ),
-            _filasDeTarjetas(<Widget>[
-              StatsTarjeta(
-                clave: 'stats-prendas-actuales',
-                titulo: 'Prendas actuales',
-                valor: '${total.prendasActuales}',
-                contexto:
-                    'Prendas registradas en tu armario a hoy. '
-                    'No cambia con el filtro.',
-                etiquetaTotal: 'Total actual · no cambia con el filtro',
+              const SizedBox(height: 8),
+              AnilloRotacion(
+                porcentaje: total.rotacionLegible,
+                usados: total.outfitsUsadosDistintos,
+                guardados:
+                    total.outfitsGuardadosRelevantes ?? total.outfitsGuardados,
+                incoherente: total.rotacionIncoherente,
               ),
-              StatsTarjeta(
-                clave: 'stats-outfits-guardados',
-                titulo: 'Outfits guardados',
-                valor: '${total.outfitsGuardados}',
-                contexto:
-                    'Combinaciones que guardaste. Guardar no significa usar.',
-                etiquetaTotal: 'Total actual · no cambia con el filtro',
-              ),
-            ]),
-            StatsEncabezado(
-              titulo: 'En el periodo',
-              detalle: vm.periodoVisible,
-            ),
-            _filasDeTarjetas(<Widget>[
-              StatsTarjeta(
-                clave: 'stats-usados-distintos',
-                titulo: 'Outfits usados (distintos)',
-                valor: '${total.outfitsUsadosDistintos}',
-                contexto:
-                    'Outfits diferentes con al menos un uso confirmado '
-                    'en el periodo.',
-              ),
-              StatsTarjeta(
-                clave: 'stats-registros-uso',
-                titulo: 'Registros de uso',
-                valor: '${total.eventosUso}',
-                contexto:
-                    'Veces que confirmaste un uso. Un mismo outfit puede '
-                    'aparecer en varios días.',
-              ),
-            ]),
-            if (extras?.planificados != null ||
-                extras?.outfitsPlanificadosDistintos != null ||
-                extras?.sinUsar != null)
-              _filasDeTarjetas(<Widget>[
-                if (extras?.planificados != null)
-                  StatsTarjeta(
-                    clave: 'stats-planificados',
-                    titulo: 'Planificados',
-                    valor: '${extras!.planificados}',
-                    contexto: 'Planes reales, separados de usos. No suman uso ni rotación.',
-                  ),
-                if (extras?.outfitsPlanificadosDistintos != null)
-                  StatsTarjeta(
-                    clave: 'stats-planificados-distintos',
-                    titulo: 'Outfits planificados (distintos)',
-                    valor: '${extras!.outfitsPlanificadosDistintos}',
-                    contexto:
-                        'Outfits distintos con plan; no cuentan como usados.',
-                  ),
-                if (extras?.sinUsar != null)
-                  StatsTarjeta(
-                    clave: 'stats-sin-usar',
-                    titulo: 'Sin usar',
-                    valor: '${extras!.sinUsar}',
-                    contexto: 'Guardados relevantes sin uso confirmado en el periodo.',
-                  ),
-              ]),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: StyleMateTheme.complementary,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: StyleMateTheme.cardBorder),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'Rotación',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: StyleMateTheme.contrast,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  AnilloRotacion(
-                    porcentaje: total.rotacionLegible,
-                    usados: total.outfitsUsadosDistintos,
-                    guardados:
-                        extras?.outfitsGuardadosRelevantes ??
-                        total.outfitsGuardados,
-                    incoherente: total.rotacionIncoherente,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            if (snapshot.sinUsos) _sinUsos() else _detalle(snapshot),
-            // Definiciones contextuales permanecen visibles; no se añade glosario.
-            const SizedBox(height: 16),
-          ],
+            ],
+          ),
         ),
+        const SizedBox(height: 16),
+        if (snapshot.sinUsos)
+          _sinUsos()
+        else
+          _detalle(masUsada: masUsada, menosUsadas: menosUsadas),
+        const SizedBox(height: 16),
         const StatsGlosario(),
       ],
     );
   }
 
-  /// A 320 dp, máximo dos tarjetas por fila; con fuente ampliada pasan a una.
-  /// Los valores ya son los reales del backend: no se pintan números de ejemplo.
   Widget _filasDeTarjetas(List<Widget> tarjetas) {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -458,77 +493,39 @@ class _EstadisticasTabState extends State<EstadisticasTab> {
     );
   }
 
-  Widget _detalle(StatsSnapshot snapshot) => Column(
+  Widget _detalle({
+    required UsoPrenda? masUsada,
+    required List<UsoPrenda> menosUsadas,
+  }) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      GraficoBarras(
-        titulo: 'Categorías frecuentes',
-        barras: ResumenBarras.deConteos(snapshot.categorias),
-      ),
-      const SizedBox(height: 16),
-      const Text(
-        'Más usadas',
-        style: TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w700,
-          color: StyleMateTheme.contrast,
-          height: 1.3,
+      if (masUsada != null) ...[
+        const Text(
+          'Más usada',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: StyleMateTheme.contrast,
+            height: 1.3,
+          ),
         ),
-      ),
-      const SizedBox(height: 8),
-      for (final prenda in snapshot.usosPorPrenda)
-        _filaPrenda(prenda, 'Más usadas'),
-      const SizedBox(height: 16),
-      const Text(
-        'Menos usadas',
-        style: TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w700,
-          color: StyleMateTheme.contrast,
-          height: 1.3,
+        const SizedBox(height: 8),
+        _filaPrenda(masUsada, 'Más usada'),
+        const SizedBox(height: 16),
+      ],
+      if (menosUsadas.isNotEmpty) ...[
+        const Text(
+          'Menos usada',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: StyleMateTheme.contrast,
+            height: 1.3,
+          ),
         ),
-      ),
-      const SizedBox(height: 8),
-      // Incluye siempre las prendas activas con cero usos (RF-703/CP-45).
-      for (final prenda in snapshot.menosUsadas)
-        _filaPrenda(prenda, 'Menos usadas'),
-      const SizedBox(height: 16),
-      GraficoBarras(
-        titulo: 'Colores registrados',
-        barras: ResumenBarras.deColores(snapshot.coloresRegistrados),
-        sufijo: 'prendas',
-        mostrarColores: true,
-        leyenda:
-            'Colores registrados: '
-            '${snapshot.coloresRegistrados.fold<int>(0, (suma, color) => suma + color.prendas)} prendas',
-        nota: snapshot.coloresSinUsos.isEmpty
-            ? null
-            : 'Sin usos en el periodo: ${snapshot.coloresSinUsos.join(', ')}.',
-      ),
-      const SizedBox(height: 16),
-      GraficoBarras(
-        titulo: 'Colores usados',
-        barras: ResumenBarras.deColores(snapshot.coloresUsados),
-        sufijo: 'prendas',
-        mostrarColores: true,
-        leyenda:
-            'Colores usados: '
-            '${snapshot.coloresUsados.fold<int>(0, (suma, color) => suma + color.prendas)} prendas',
-      ),
-      const SizedBox(height: 16),
-      GraficoBarras(
-        titulo: 'Estilos de outfits usados',
-        barras: ResumenBarras.deConteos(snapshot.estilos),
-        nota:
-            'Solo usos confirmados. Un outfit con varios estilos aporta '
-            'una unidad a cada estilo; las planificaciones no cuentan.',
-      ),
-      const SizedBox(height: 16),
-      GraficoBarras(
-        titulo: 'Ocasiones de outfits usados',
-        barras: ResumenBarras.deConteos(snapshot.ocasiones),
-        nota: 'Solo usos confirmados; las ocasiones planificadas no cuentan.',
-      ),
+        const SizedBox(height: 8),
+        for (final prenda in menosUsadas) _filaPrenda(prenda, 'Menos usada'),
+      ],
     ],
   );
 
@@ -593,8 +590,6 @@ class _EstadisticasTabState extends State<EstadisticasTab> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // TASK-070 §1.2: vacío ≠ error. Sin borde izquierdo grueso, con icono
-        // informativo y una sola acción; el error conserva la franja violeta.
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(

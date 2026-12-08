@@ -2,12 +2,15 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:camera/camera.dart' as camera;
+import 'package:flutter/material.dart' as flutter show Icon, IconData, Icons;
 import 'package:material_ui/material_ui.dart';
 import 'package:stylemate/core/constants/stylemate_constants.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
-import 'package:stylemate/features/auth/widgets/auth_button.dart';
-import 'package:stylemate/features/auth/widgets/auth_card.dart';
-import 'package:stylemate/features/auth/widgets/auth_header.dart';
+import 'package:stylemate/core/widgets/stylemate_button.dart';
+import 'package:stylemate/core/widgets/stylemate_card.dart';
+import 'package:stylemate/core/widgets/stylemate_header.dart';
+import 'package:stylemate/core/widgets/stylemate_photo.dart';
+import 'package:stylemate/core/widgets/stylemate_screen.dart';
 import 'package:stylemate/features/wardrobe/models/garment.dart';
 import 'package:stylemate/features/wardrobe/view_models/capture_view_model.dart';
 import 'package:stylemate/features/wardrobe/views/crop_screen.dart';
@@ -201,32 +204,20 @@ class _CameraScreenState extends State<CameraScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: StyleMateTheme.complementary,
-      body: SafeArea(
-        child: Center(
-          // TASK-046: ancho máximo; a 320 dp no desborda.
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: StyleMateConstants.appMaxWidth.toDouble(),
-            ),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const StyleMateHeader(
-                    kicker: 'Nueva prenda',
-                    title: 'Cámara',
-                    subtitle: 'Solo pedimos acceso cuando decides abrirla.',
-                  ),
-                  const SizedBox(height: 20),
-                  _buildContent(),
-                ],
-              ),
-            ),
+    return StyleMateScreen(
+      appBar: null,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          StyleMateHeader(
+            kicker: 'Nueva prenda',
+            title: 'Cámara',
+            subtitle: 'Solo pedimos acceso cuando decides abrirla.',
           ),
-        ),
+          const SizedBox(height: 20),
+          _buildContent(),
+        ],
       ),
     );
   }
@@ -243,7 +234,14 @@ class _CameraScreenState extends State<CameraScreen> {
           child: const Padding(
             padding: EdgeInsets.symmetric(vertical: 56),
             child: Center(
-              child: CircularProgressIndicator(color: StyleMateTheme.primary),
+              child: SizedBox(
+                width: 32,
+                height: 32,
+                child: CircularProgressIndicator(
+                  strokeWidth: 3,
+                  color: StyleMateTheme.primary,
+                ),
+              ),
             ),
           ),
         );
@@ -259,13 +257,13 @@ class _CameraScreenState extends State<CameraScreen> {
   }
 
   Widget _buildDenied() {
-    return AuthCard(
-      error: true,
+    return StyleMateCard(
+      semanticLabel: 'Acceso a la cámara denegado',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Icon(
-            Icons.no_photography,
+            flutter.Icons.no_photography,
             size: 40,
             color: StyleMateTheme.primary,
           ),
@@ -286,18 +284,19 @@ class _CameraScreenState extends State<CameraScreen> {
           StyleMateButton(
             label: 'Elegir de la galería',
             onPressed: () =>
-                Navigator.of(context)
-                    .pushReplacementNamed(WardrobeRoutes.gallery),
+                Navigator.of(context).pushReplacementNamed(WardrobeRoutes.gallery),
           ),
           const SizedBox(height: 10),
-          OutlinedButton(
+          StyleMateButton(
+            label: 'Abrir Ajustes',
+            variant: StyleMateButtonType.secondary,
             onPressed: () => widget.viewModel.openSettings(),
-            child: const Text('Abrir Ajustes'),
           ),
           const SizedBox(height: 10),
-          TextButton(
+          StyleMateButton(
+            label: 'Cancelar',
+            variant: StyleMateButtonType.secondary,
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancelar'),
           ),
         ],
       ),
@@ -305,13 +304,13 @@ class _CameraScreenState extends State<CameraScreen> {
   }
 
   Widget _buildError() {
-    return AuthCard(
-      error: true,
+    return StyleMateCard(
+      semanticLabel: 'Error al usar la cámara',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Icon(
-            Icons.error_outline,
+            flutter.Icons.error_outline,
             size: 40,
             color: StyleMateTheme.primary,
           ),
@@ -329,11 +328,15 @@ class _CameraScreenState extends State<CameraScreen> {
             ),
           ),
           const SizedBox(height: 20),
-          StyleMateButton(label: 'Intentar de nuevo', onPressed: _capture),
+          StyleMateButton(
+            label: 'Intentar de nuevo',
+            onPressed: _capture,
+          ),
           const SizedBox(height: 10),
-          TextButton(
+          StyleMateButton(
+            label: 'Cancelar',
+            variant: StyleMateButtonType.secondary,
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancelar'),
           ),
         ],
       ),
@@ -342,7 +345,8 @@ class _CameraScreenState extends State<CameraScreen> {
 
   Widget _buildReady() {
     final previewReady = _preview.isReady && _previewError == null;
-    return AuthCard(
+    return StyleMateCard(
+      semanticLabel: 'Vista previa de la cámara',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -373,11 +377,8 @@ class _CameraScreenState extends State<CameraScreen> {
                             child: Center(
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
-                                  // TASK-046: ayuda sobre franja lavanda
-                                  // translúcida, nunca una capa negra.
-                                  color: StyleMateTheme.secondary.withValues(
-                                    alpha: 0.92,
-                                  ),
+                                  color: StyleMateTheme.secondary
+                                      .withValues(alpha: 0.92),
                                   borderRadius: BorderRadius.all(
                                     Radius.circular(12),
                                   ),
@@ -401,25 +402,29 @@ class _CameraScreenState extends State<CameraScreen> {
                         ],
                       )
                     : _placeholder(
-                        previewReady ? Icons.photo_camera : Icons.error_outline,
+                        previewReady ? flutter.Icons.photo_camera : Icons.error_outline,
                         _previewError ?? 'Encuadra tu prenda y captura',
                       ),
               ),
             ),
           ),
           const SizedBox(height: 18),
-          StyleMateButton(label: 'Capturar foto', onPressed: _capture),
+          StyleMateButton(
+            label: 'Capturar foto',
+            onPressed: _capture,
+          ),
           const SizedBox(height: 10),
-          TextButton(
+          StyleMateButton(
+            label: 'Cancelar',
+            variant: StyleMateButtonType.secondary,
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancelar'),
           ),
         ],
       ),
     );
   }
 
-  Widget _placeholder(IconData icon, String text) {
+  Widget _placeholder(flutter.IconData icon, String text) {
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -440,7 +445,8 @@ class _CameraScreenState extends State<CameraScreen> {
       return _buildReady();
     }
     final busy = widget.viewModel.status == CaptureState.uploading;
-    return AuthCard(
+    return StyleMateCard(
+      semanticLabel: 'Vista previa de la foto capturada',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -480,35 +486,40 @@ class _CameraScreenState extends State<CameraScreen> {
           if (preview.bytes != null ||
               widget.viewModel.originalBytes != null) ...[
             const SizedBox(height: 10),
-            OutlinedButton.icon(
+            StyleMateButton(
               key: const ValueKey<String>('crop-open'),
+              label: 'Recortar foto',
+              variant: StyleMateButtonType.secondary,
+              icon: flutter.Icons.crop,
               onPressed: busy ? null : _openCrop,
-              icon: const Icon(Icons.crop),
-              label: const Text('Recortar foto'),
             ),
             const SizedBox(height: 10),
             Semantics(
               hint: 'Devuelve la foto original sin recortar',
-              child: OutlinedButton.icon(
+              child: StyleMateButton(
                 key: const ValueKey<String>('capture-restore-original'),
+                label: 'Restablecer',
+                variant: StyleMateButtonType.secondary,
+                icon: flutter.Icons.restore,
                 onPressed: widget.viewModel.canRestoreOriginal
                     ? _restoreOriginal
                     : null,
-                icon: const Icon(Icons.restore),
-                label: const Text('Restablecer'),
               ),
             ),
           ],
           const SizedBox(height: 10),
-          OutlinedButton(
+          StyleMateButton(
             key: const ValueKey<String>('capture-retake'),
+            label: 'Repetir',
+            variant: StyleMateButtonType.secondary,
+            icon: flutter.Icons.refresh,
             onPressed: busy ? null : widget.viewModel.retake,
-            child: const Text('Repetir'),
           ),
           const SizedBox(height: 10),
-          TextButton(
+          StyleMateButton(
+            label: 'Cancelar',
+            variant: StyleMateButtonType.secondary,
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancelar'),
           ),
         ],
       ),

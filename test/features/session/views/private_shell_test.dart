@@ -35,19 +35,21 @@ void main() {
     await tester.pumpWidget(_shell());
 
     final NavigationBar bar = tester.widget(find.byType(NavigationBar));
-    expect(bar.indicatorColor, isNotNull);
-    // Violeta opaco sobre icono violeta lo hacía invisible en Web.
-    expect(
-      (bar.indicatorColor!.a * 255.0).round().clamp(0, 255),
-      lessThan(255),
-    );
+    expect(bar.indicatorColor, StyleMateTheme.secondary);
+    // El halo es lavanda claro y no el violeta saturado del icono activo: así
+    // el icono sigue visible sobre el indicador (diseño TASK-106/TASK-118).
+    expect(bar.indicatorColor, isNot(StyleMateTheme.primary));
+    expect(bar.indicatorColor!.computeLuminance(), greaterThan(0.5));
 
     final destinations = tester.widgetList<NavigationDestination>(
       find.byType(NavigationDestination),
     );
-    expect(destinations, hasLength(2));
-    expect(destinations.first.label, 'Armario');
-    expect(destinations.last.label, 'Perfil');
+    // TASK-118/TASK-127: sin Outfits ni Maquillaje quedan tres destinos fijos.
+    expect(destinations.map((d) => d.label).toList(), <String>[
+      'Armario',
+      'Historial',
+      'Perfil',
+    ]);
   });
 
   testWidgets('la barra es fija y cambia de pestaña sin scroll', (
@@ -67,10 +69,10 @@ void main() {
     expect(find.text('perfil'), findsOneWidget);
     expect(find.text('armario'), findsNothing);
     final NavigationBar bar = tester.widget(find.byType(NavigationBar));
-    expect(bar.selectedIndex, 1);
+    expect(bar.selectedIndex, 2);
   });
 
-  testWidgets('Perfil siempre al final aunque haya más módulos', (
+  testWidgets('Outfits y Maquillaje ya no son destinos; Perfil al final', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -78,7 +80,7 @@ void main() {
         theme: StyleMateTheme.light(),
         home: const PrivateShell(
           wardrobe: Text('armario'),
-          outfits: Text('outfits'),
+          history: Text('historial'),
           profile: Text('perfil'),
         ),
       ),
@@ -89,9 +91,12 @@ void main() {
     );
     expect(destinos.map((d) => d.label).toList(), <String>[
       'Armario',
-      'Outfits',
+      'Historial',
       'Perfil',
     ]);
+    expect(find.text('Outfits'), findsNothing);
+    expect(find.text('Maquillaje'), findsNothing);
+
     await tester.tap(find.text('Perfil'));
     await tester.pumpAndSettle();
     expect(find.text('perfil'), findsOneWidget);
@@ -114,14 +119,14 @@ void main() {
         theme: StyleMateTheme.light(),
         home: PrivateShell(
           wardrobe: const Text('armario'),
-          outfits: const Text('outfits'),
+          history: const Text('historial'),
           profile: const Text('perfil'),
           wardrobeViewModel: vm,
         ),
       ),
     );
 
-    await tester.tap(find.text('Outfits'));
+    await tester.tap(find.text('Historial'));
     await tester.pumpAndSettle();
     expect(service.calls, iniciales);
 
