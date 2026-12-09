@@ -69,17 +69,13 @@ void main() {
     await tester.pumpWidget(_app(vm));
 
     final FilledButton boton = tester.widget(
-      find.widgetWithText(FilledButton, 'Buscar opciones'),
+      find.widgetWithText(FilledButton, 'Generar look'),
     );
     expect(boton.onPressed, isNull);
-    expect(
-      find.text('Elige una ocasión y un clima para continuar.'),
-      findsOneWidget,
-    );
+    expect(find.text('Elige un clima para continuar.'), findsOneWidget);
     expect(find.text('Elegir fecha'), findsOneWidget);
-    // TASK-046: los tres chips de chaqueta usan el mismo StyleMateCatalogChip
-    // (ocasión 6 + clima 4 + chaqueta 3 = 13 opciones de catálogo).
-    expect(find.byType(ChoiceChip), findsNWidgets(13));
+    // TASK-157: sin «Ocasión» quedan clima 4 + chaqueta 3 = 7 chips.
+    expect(find.byType(ChoiceChip), findsNWidgets(7));
   });
 
   testWidgets('selección habilita el botón y conserva la fecha', (
@@ -88,22 +84,17 @@ void main() {
     final vm = await _cargado();
     await tester.pumpWidget(_app(vm));
 
-    await _elegir(tester, 'trabajo');
-    final FilledButton soloOcasion = tester.widget(
-      find.widgetWithText(FilledButton, 'Buscar opciones'),
-    );
-    expect(soloOcasion.onPressed, isNull);
-
     await _elegir(tester, 'frio');
     final FilledButton listo = tester.widget(
-      find.widgetWithText(FilledButton, 'Buscar opciones'),
+      find.widgetWithText(FilledButton, 'Generar look'),
     );
     expect(listo.onPressed, isNotNull);
     expect(
       find.text('Listo: puedes buscar opciones con tu selección.'),
       findsOneWidget,
     );
-    expect(vm.contexto.ocasion, 'trabajo');
+    // TASK-157: la ocasión ya no se elige en el generador.
+    expect(vm.contexto.ocasion, isNull);
     expect(vm.contexto.clima, 'frio');
   });
 
@@ -112,9 +103,8 @@ void main() {
   ) async {
     final vm = await _cargado();
     await tester.pumpWidget(_app(vm));
-    await _elegir(tester, 'cita');
     await _elegir(tester, 'templado');
-    final buscar = find.widgetWithText(FilledButton, 'Buscar opciones');
+    final buscar = find.widgetWithText(FilledButton, 'Generar look');
     await tester.ensureVisible(buscar);
     await tester.pumpAndSettle();
     await tester.tap(buscar);
@@ -141,18 +131,17 @@ void main() {
       findsNothing,
     );
     expect(find.text('Tu selección'), findsOneWidget);
-    expect(find.text('Cita'), findsOneWidget);
     expect(find.text('Templado'), findsOneWidget);
     // La selección sigue editable; no se crearon tarjetas de prendas.
     expect(
-      find.widgetWithText(FilledButton, 'Editar selección'),
+      find.widgetWithText(OutlinedButton, 'Editar selección'),
       findsOneWidget,
     );
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Editar selección'));
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Editar selección'));
     await tester.pumpAndSettle();
     expect(vm.mostrarEstadoMotor, isFalse);
-    expect(find.text('Buscar opciones'), findsOneWidget);
+    expect(find.text('Generar look'), findsOneWidget);
   });
 
   testWidgets('accesibilidad: etiquetas Semantics y targets de 48 px', (
@@ -161,15 +150,14 @@ void main() {
     final vm = await _cargado();
     await tester.pumpWidget(_app(vm));
 
-    expect(find.bySemanticsLabel('Ocasión: Universidad'), findsOneWidget);
     expect(find.bySemanticsLabel('Clima: Frío'), findsOneWidget);
     expect(find.textContaining('id:'), findsNothing);
-    final chips = find.bySemanticsLabel('Ocasión: Universidad');
+    final chips = find.bySemanticsLabel('Clima: Frío');
     expect(tester.getSize(chips).height, greaterThanOrEqualTo(48));
     expect(tester.getSize(chips).width, greaterThanOrEqualTo(48));
     expect(
       tester
-          .getSize(find.widgetWithText(FilledButton, 'Buscar opciones'))
+          .getSize(find.widgetWithText(FilledButton, 'Generar look'))
           .height,
       greaterThanOrEqualTo(48),
     );

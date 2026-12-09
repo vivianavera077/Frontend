@@ -1,7 +1,10 @@
 import 'package:flutter/foundation.dart';
+import 'package:stylemate/features/outfit/data/generate_outfit_service.dart';
 import 'package:stylemate/features/outfit/data/location_provider.dart';
 import 'package:stylemate/features/outfit/data/weather_normalizer.dart';
 import 'package:stylemate/features/outfit/data/weather_service.dart';
+import 'package:stylemate/features/outfit/engine/outfit_engine.dart';
+import 'package:stylemate/features/outfit/engine/outfit_proposal.dart';
 import 'package:stylemate/features/outfit/models/generation_options.dart';
 import 'package:stylemate/features/outfit/models/outfit_context.dart';
 import 'package:stylemate/features/outfit/models/tipo_calzado.dart';
@@ -26,10 +29,12 @@ class OutfitGenerationViewModel extends ChangeNotifier {
     required this.wardrobe,
     LocationProvider? locationProvider,
     WeatherFetcher? weatherFetcher,
+    GenerateOutfitPort? generateService,
     Garment? ancla,
   }) : _locationProvider =
            locationProvider ?? const GeolocatorLocationProvider(),
-       _weatherFetcher = weatherFetcher ?? WeatherService() {
+       _weatherFetcher = weatherFetcher ?? WeatherService(),
+       _generateService = generateService ?? GenerateOutfitService() {
     wardrobe.addListener(_onWardrobeChanged);
     _syncEligibles();
     if (ancla != null) {
@@ -41,11 +46,20 @@ class OutfitGenerationViewModel extends ChangeNotifier {
   final WardrobeViewModel wardrobe;
   final LocationProvider _locationProvider;
   final WeatherFetcher _weatherFetcher;
+  final GenerateOutfitPort _generateService;
 
   DateTime? _fecha;
   String? _ocasion;
   String? _clima;
   List<Garment> _prendasElegibles = const <Garment>[];
+
+  /// TASK-157: propuestas del endpoint y posición local (2..5) sin volver a
+  /// llamar al backend hasta agotar las cinco.
+  final List<OutfitProposal> _outfitsGenerados = <OutfitProposal>[];
+  int _indiceRemoto = 0;
+  bool _usandoRemotas = false;
+  String? _avisoGeneracion;
+  final Set<String> _firmasExcluidas = <String>{};
 
   /// RF-317/318: prenda principal elegida en P15. Viaja por ID en el contexto;
   /// el objeto se conserva solo para resolver nombre y foto sin consultar red.
@@ -84,7 +98,37 @@ class OutfitGenerationViewModel extends ChangeNotifier {
   /// no un error de red ni una promesa de resultados.
   bool get motorNoDisponible => true;
 
-  bool get puedeContinuar => _ocasion != null && _clima != null;
+  bool get puedeContinuar => _clima != null;
+
+  /// TASK-157: la lista remota está activa y se avanza en memoria.
+  bool get usandoPropuestasRemotas => _usandoRemotas;
+
+  /// Propuesta remota visible (1..5) o `null` si no hay lista activa.
+  OutfitProposal? get propuestaRemotaActual =>
+      _outfitsGenerados.isEmpty ? null : _outfitsGenerados[_indiceRemoto];
+
+  /// Texto breve para la interfaz: «Opción 2 de 5».
+  String get posicionRemota => _outfitsGenerados.isEmpty
+      ? ''
+      : 'Opción ${_indiceRemoto + 1} de ${_outfitsGenerados.length}';
+
+  /// Aviso discreto del respaldo local o del agotamiento remoto.
+  String? get avisoGeneracion => _avisoGeneracion;
+
+  /// Texto único cuando el backend no responde: no se culpa a la usuaria ni se
+  /// muestran códigos HTTP.
+  static const String mensajeRespaldoLocal =
+      'No pudimos conectar con el estilista IA, reintenta en un momento';
+
+  /// Resuelve la prenda real por ID para la foto de la propuesta remota.
+  Garment? prendaPorId(String id) {
+    for (final prenda in _prendasElegibles) {
+      if (prenda.id == id) {
+        return prenda;
+      }
+    }
+    return null;
+  }
 
   /// RF-317/318: la franja del ancla no tiene control para quitarla en esta
   /// búsqueda; `limpiarAncla` solo existe para el reinicio de sesión.
@@ -540,6 +584,158 @@ class OutfitGenerationViewModel extends ChangeNotifier {
     }
     _mostrarEstadoMotor = true;
     _emit();
+  }
+
+  /// TASK-157: pide cinco propuestas al endpoint. Devuelve `false` (con aviso
+  /// discreto) si el backend no está configurado o falla; la pantalla conserva
+  /// entonces el motor local.
+  Future<bool> generarPropuestasRemotas() async {
+    try {
+      final respuesta = await _generateService.generar(
+        clima: _clima,
+        estilo: _estilosParaAgente,
+        excluirFirmas: _firmasExcluidas,
+      );
+      final propuestas = _mapearPropuestas(respuesta);
+      _outfitsGenerados
+        ..clear()
+        ..addAll(propuestas);
+      _indiceRemoto = 0;
+      _usandoRemotas = true;
+      _avisoGeneracion = null;
+      _emit();
+      return true;
+    } on GenerateOutfitException {
+      _usandoRemotas = false;
+      _outfitsGenerados.clear();
+      _indiceRemoto = 0;
+      _avisoGeneracion = mensajeRespaldoLocal;
+      _emit();
+      return false;
+    }
+  }
+
+  /// TASK-157: avanza a la propuesta 2..5 SIN llamar al backend. Solo al
+  /// rechazar la quinta pide cinco nuevas (con las firmas ya vistas excluidas).
+  Future<void> siguientePropuestaRemota() async {
+    if (!_usandoRemotas || _outfitsGenerados.isEmpty) {
+      return;
+    }
+    if (_indiceRemoto < _outfitsGenerados.length - 1) {
+      _indiceRemoto++;
+      _emit();
+      return;
+    }
+    for (final propuesta in _outfitsGenerados) {
+      _firmasExcluidas.add(OutfitEngine.firmaCompleta(propuesta));
+    }
+    try {
+      final respuesta = await _generateService.generar(
+        clima: _clima,
+        estilo: _estilosParaAgente,
+        excluirFirmas: _firmasExcluidas,
+      );
+      final propuestas = _mapearPropuestas(respuesta);
+      _outfitsGenerados
+        ..clear()
+        ..addAll(propuestas);
+      _indiceRemoto = 0;
+      _avisoGeneracion = null;
+      _emit();
+    } on GenerateOutfitException {
+      _avisoGeneracion = 'No pudimos traer más propuestas.';
+      _emit();
+    }
+  }
+
+  /// Cierra la lista remota sin inventar resultados.
+  void cerrarPropuestasRemotas() {
+    _usandoRemotas = false;
+    _outfitsGenerados.clear();
+    _indiceRemoto = 0;
+    _emit();
+  }
+
+  /// Convierte las propuestas del contrato en [OutfitProposal] con IDs reales
+  /// del inventario de la sesión. Un ID desconocido o un conjunto que mezcle
+  /// vestido con blusa/inferior activa el respaldo local.
+  List<OutfitProposal> _mapearPropuestas(GenerateOutfitRespuesta respuesta) {
+    final propuestas = <OutfitProposal>[];
+    for (final remota in respuesta.propuestas) {
+      final propuesta = _aPropuesta(remota);
+      if (propuesta == null) {
+        throw const GenerateOutfitErrorServidor();
+      }
+      propuestas.add(propuesta);
+    }
+    return List<OutfitProposal>.unmodifiable(propuestas);
+  }
+
+  OutfitProposal? _aPropuesta(GenerateOutfitPropuesta remota) {
+    final porId = <String, Garment>{
+      for (final prenda in _prendasElegibles) prenda.id: prenda,
+    };
+    final roles = <RolPrenda, String>{};
+    final items = <ItemPropuesta>[];
+    final conteo = <RolPrenda, int>{};
+    for (final pieza in remota.prendas) {
+      final prenda = porId[pieza.garmentId];
+      if (prenda == null) {
+        return null;
+      }
+      final rol = _rolDesdeTexto(pieza.rol) ?? OutfitEngine.rolDe(prenda);
+      if (rol == null) {
+        return null;
+      }
+      if (rol != RolPrenda.accesorio && roles.containsKey(rol)) {
+        return null;
+      }
+      final posicion = conteo[rol] ?? 0;
+      conteo[rol] = posicion + 1;
+      items.add(
+        ItemPropuesta(
+          rol: rol,
+          garmentId: prenda.id,
+          subtipo: rol == RolPrenda.accesorio
+              ? SubcategoriaCatalog.etiqueta(prenda.subcategoria)
+              : null,
+          posicion: posicion,
+        ),
+      );
+      roles.putIfAbsent(rol, () => prenda.id);
+    }
+    // Regla dura TASK-146: el vestido ocupa el cuerpo completo.
+    if (roles.containsKey(RolPrenda.vestido) &&
+        (roles.containsKey(RolPrenda.superior) ||
+            roles.containsKey(RolPrenda.inferior))) {
+      return null;
+    }
+    final estilos = _estilosParaAgente;
+    return OutfitProposal(
+      id: remota.id,
+      roles: roles,
+      items: items,
+      fechaCivil: contexto.fechaCivil,
+      criterios: CriteriosOutfit(
+        clima: _clima,
+        estilo: estilos.isEmpty ? null : estilos.first,
+      ),
+      versionReglas: REGLA_VERSION,
+      semilla: OutfitEngine.semillaPara(contexto),
+      puntaje: 0,
+      explicacion: remota.explicacion,
+      compatibilidadClima: CompatibilidadClima.neutra,
+    );
+  }
+
+  static RolPrenda? _rolDesdeTexto(String texto) {
+    final normalizado = texto.trim().toLowerCase();
+    for (final rol in RolPrenda.values) {
+      if (rol.name == normalizado) {
+        return rol;
+      }
+    }
+    return null;
   }
 
   void editarSeleccion() {

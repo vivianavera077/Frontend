@@ -7,9 +7,9 @@ import 'package:stylemate/core/constants/stylemate_constants.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
 import 'package:stylemate/core/widgets/stylemate_button.dart';
 import 'package:stylemate/core/widgets/stylemate_catalog_chip.dart';
-import 'package:stylemate/core/widgets/stylemate_card.dart';
 import 'package:stylemate/core/widgets/stylemate_header.dart';
 import 'package:stylemate/core/widgets/stylemate_option_group.dart';
+import 'package:stylemate/core/widgets/stylemate_outfit_flatlay.dart';
 import 'package:stylemate/core/widgets/stylemate_photo.dart';
 import 'package:stylemate/core/widgets/stylemate_select.dart';
 import 'package:stylemate/core/widgets/stylemate_state_chip.dart';
@@ -55,6 +55,9 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
 
   /// Evita dos navegaciones a P19 por doble tap en «Generar outfits».
   bool _generando = false;
+
+  /// TASK-157: espera real de la petición al endpoint.
+  bool _cargandoPropuestas = false;
 
   /// «Cambiar manualmente» devuelve el foco al primer radio de clima.
   final FocusNode _climaFocus = FocusNode();
@@ -113,14 +116,32 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
       return;
     }
     _generando = true;
+    setState(() => _cargandoPropuestas = true);
     try {
       // TASK-016 (corrección): el inventario pudo recargarse al volver a la
       // pestaña. Se resincroniza aquí y el contexto se construye DESPUÉS, con
-      // las elegibles vigentes. Fecha/ocasión/clima/calzado no se tocan; si no
-      // hay calzado del tipo elegido, el motor responde sinCoincidencias.
+      // las elegibles vigentes. Fecha/clima/calzado no se tocan; si no hay
+      // calzado del tipo elegido, el motor responde sinCoincidencias.
       await widget.viewModel.sincronizarInventario();
       if (!mounted) {
         return;
+      }
+      // TASK-157: primero el endpoint; si responde, las cinco propuestas se
+      // recorren en local. Si falla, se avisa y sigue el motor local de P19.
+      final remoto = await widget.viewModel.generarPropuestasRemotas();
+      if (!mounted) {
+        return;
+      }
+      if (remoto) {
+        setState(() => _cargandoPropuestas = false);
+        await _mostrarPropuestasRemotas();
+        return;
+      }
+      final aviso = widget.viewModel.avisoGeneracion;
+      if (aviso != null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(aviso)));
       }
       final contexto = widget.viewModel.contexto;
       final accion = await Navigator.of(context).pushNamed<String>(
@@ -137,8 +158,19 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
       _calzadoFocus.requestFocus();
     } finally {
       _generando = false;
+      if (mounted && _cargandoPropuestas) {
+        setState(() => _cargandoPropuestas = false);
+      }
     }
   }
+
+  /// TASK-157: visor de las cinco propuestas con avance local.
+  Future<void> _mostrarPropuestasRemotas() => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: StyleMateTheme.complementary,
+    builder: (_) => _PropuestasRemotasSheet(viewModel: widget.viewModel),
+  );
 
   /// RF-318: vuelve a la ficha P15 sin cambiar la disponibilidad ni generar
   /// un outfit que omita la prenda principal.
@@ -444,22 +476,6 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        _grupoOpciones(
-          titulo: 'Ocasión',
-          grupo: 'Ocasión',
-          opciones: GenerationOptions.ocasiones
-              .map(
-                (o) => StyleMateOption(
-                  id: o.id,
-                  label: o.etiqueta,
-                  semanticLabel: 'Ocasión: ${o.etiqueta}',
-                ),
-              )
-              .toList(growable: false),
-          seleccion: viewModel.ocasion,
-          onSeleccionar: viewModel.setOcasion,
-        ),
-        const SizedBox(height: 16),
         _grupoOpcionesConPie(
           titulo: 'Clima',
           grupo: 'Clima',
@@ -498,7 +514,7 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
           child: Text(
             viewModel.puedeContinuar
                 ? 'Listo: puedes buscar opciones con tu selección.'
-                : 'Elige una ocasión y un clima para continuar.',
+                : 'Elige un clima para continuar.',
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 12, color: StyleMateTheme.muted),
           ),
@@ -863,10 +879,6 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
             children: [
               _fila('Fecha', _fechaVisible(viewModel.fecha)),
               _fila(
-                'Ocasión',
-                GenerationOptions.etiquetaOcasion(viewModel.ocasion ?? ''),
-              ),
-              _fila(
                 'Clima',
                 GenerationOptions.etiquetaClima(viewModel.clima ?? ''),
               ),
@@ -910,6 +922,29 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
             ),
           ),
         ),
+        if (_cargandoPropuestas) ...[
+          const SizedBox(height: 12),
+          Semantics(
+            liveRegion: true,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: const <Widget>[
+                SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    'Creando los mejores looks para ti...',
+                    style: TextStyle(fontSize: 12, color: StyleMateTheme.muted),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 20),
         StyleMateButton(
           label: 'Generar look',
@@ -982,16 +1017,15 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
     required ValueChanged<String> onSeleccionar,
     FocusNode? primerFoco,
     Widget? pie,
-  }) =>
-      _grupoOpcionesConPie(
-        titulo: titulo,
-        grupo: grupo,
-        opciones: opciones,
-        seleccion: seleccion,
-        onSeleccionar: onSeleccionar,
-        primerFoco: primerFoco,
-        pie: pie,
-      );
+  }) => _grupoOpcionesConPie(
+    titulo: titulo,
+    grupo: grupo,
+    opciones: opciones,
+    seleccion: seleccion,
+    onSeleccionar: onSeleccionar,
+    primerFoco: primerFoco,
+    pie: pie,
+  );
 
   Widget _grupoOpcionesConPie({
     required String titulo,
@@ -1012,7 +1046,6 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
       pie: pie,
     );
   }
-
 }
 
 /// Tarjeta reutilizable de la plantilla P18 (misma paleta y border radius).
@@ -1065,6 +1098,136 @@ class _Tarjeta extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// TASK-157: visor de las cinco propuestas del endpoint con avance local.
+///
+/// «No me gusta» y «Regenerar» comparten la misma acción: avanzan 2..5 sin
+/// volver a llamar al backend; solo la quinta pide cinco nuevas.
+class _PropuestasRemotasSheet extends StatefulWidget {
+  const _PropuestasRemotasSheet({required this.viewModel});
+
+  final OutfitGenerationViewModel viewModel;
+
+  @override
+  State<_PropuestasRemotasSheet> createState() =>
+      _PropuestasRemotasSheetState();
+}
+
+class _PropuestasRemotasSheetState extends State<_PropuestasRemotasSheet> {
+  bool _avanzando = false;
+
+  Future<void> _siguiente() async {
+    if (_avanzando) {
+      return;
+    }
+    setState(() => _avanzando = true);
+    await widget.viewModel.siguientePropuestaRemota();
+    if (mounted) {
+      setState(() => _avanzando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final viewModel = widget.viewModel;
+    final propuesta = viewModel.propuestaRemotaActual;
+    if (propuesta == null) {
+      return const SizedBox.shrink();
+    }
+    final fotos = <String>[
+      for (final item in propuesta.items)
+        if ((viewModel.prendaPorId(item.garmentId)?.photoUrl ?? '').isNotEmpty)
+          viewModel.prendaPorId(item.garmentId)!.photoUrl!,
+    ];
+    final aviso = viewModel.avisoGeneracion;
+    return SafeArea(
+      child: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              LayoutBuilder(
+                builder: (context, constraints) => SizedBox(
+                  height: constraints.maxWidth,
+                  child: StyleMateOutfitFlatlay(fotos: fotos),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                viewModel.posicionRemota,
+                key: const ValueKey<String>('posicion-propuesta'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: StyleMateTheme.contrast,
+                ),
+              ),
+              if (propuesta.explicacion.trim().isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  propuesta.explicacion,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: StyleMateTheme.muted,
+                  ),
+                ),
+              ],
+              if (aviso != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  aviso,
+                  key: const ValueKey<String>('aviso-respaldo-generacion'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: StyleMateTheme.muted,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: SizedBox(
+                      height: 48,
+                      child: StyleMateButton(
+                        key: const ValueKey<String>('no-me-gusta-remota'),
+                        label: 'No me gusta',
+                        variant: StyleMateButtonType.secondary,
+                        onPressed: _avanzando ? null : _siguiente,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: SizedBox(
+                      height: 48,
+                      child: StyleMateButton(
+                        key: const ValueKey<String>('regenerar-remota'),
+                        label: 'Regenerar',
+                        onPressed: _avanzando ? null : _siguiente,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              StyleMateButton(
+                label: 'Cerrar',
+                variant: StyleMateButtonType.secondary,
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

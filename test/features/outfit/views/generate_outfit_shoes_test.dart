@@ -76,9 +76,8 @@ void main() {
   ) async {
     final vm = await _vm();
     await tester.pumpWidget(_app(vm, alAbrirP19: (_) {}));
-    await _elegir(tester, 'cita');
     await _elegir(tester, 'templado');
-    await _tap(tester, find.widgetWithText(FilledButton, 'Buscar opciones'));
+    await _tap(tester, find.widgetWithText(FilledButton, 'Generar look'));
 
     for (final opcion in TipoCalzadoOptions.opciones) {
       expect(
@@ -107,18 +106,18 @@ void main() {
     await tester.pumpWidget(
       _app(vm, alAbrirP19: (value) => argumentos = value),
     );
-    await _elegir(tester, 'trabajo');
     await _elegir(tester, 'frio');
-    await _tap(tester, find.widgetWithText(FilledButton, 'Buscar opciones'));
+    await _tap(tester, find.widgetWithText(FilledButton, 'Generar look'));
     await _tap(tester, find.byKey(const ValueKey('tacones')));
 
-    await _tap(tester, find.widgetWithText(FilledButton, 'Generar outfits'));
+    await _tap(tester, find.widgetWithText(FilledButton, 'Generar look'));
 
     expect(find.text('P19 abierta'), findsOneWidget);
     expect(argumentos, isA<OutfitResultadosArgumentos>());
     final args = argumentos as OutfitResultadosArgumentos;
     expect(args.contexto.tipoCalzado, 'tacones');
-    expect(args.contexto.ocasion, 'trabajo');
+    // TASK-157: la ocasión ya no se elige en el generador.
+    expect(args.contexto.ocasion, isNull);
     expect(args.contexto.clima, 'frio');
     expect(
       args.contexto.elegibilidad.values
@@ -133,11 +132,10 @@ void main() {
   ) async {
     final vm = await _vm();
     await tester.pumpWidget(_app(vm, alAbrirP19: (_) {}));
-    await _elegir(tester, 'cita');
     await _elegir(tester, 'templado');
-    await _tap(tester, find.widgetWithText(FilledButton, 'Buscar opciones'));
+    await _tap(tester, find.widgetWithText(FilledButton, 'Generar look'));
     await _tap(tester, find.byKey(const ValueKey('botas')));
-    await _tap(tester, find.widgetWithText(FilledButton, 'Generar outfits'));
+    await _tap(tester, find.widgetWithText(FilledButton, 'Generar look'));
 
     await _tap(tester, find.byKey(const ValueKey('p19-cambiar')));
 
