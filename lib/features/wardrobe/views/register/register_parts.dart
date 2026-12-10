@@ -415,9 +415,180 @@ class _RegisterPhotoFrameState extends State<RegisterPhotoFrame> {
   }
 }
 
-/// CTA con el morado tierno del FAB como color primario único (TASK-108).
+/// Área de foto vacía del registro (TASK-161/TASK-190): marco punteado dorado
+/// con esquinas Old Money, perchero y una indicación de lo que detectará la IA.
+/// Solo presentación; los botones de origen viven fuera.
+class RegisterPhotoPlaceholder extends StatelessWidget {
+  const RegisterPhotoPlaceholder({super.key, this.height = 260});
+
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label:
+          'Sin foto. Sube una foto para detectar categoría y color, o elige '
+          'una de la galería.',
+      child: Container(
+        width: double.infinity,
+        height: height,
+        decoration: BoxDecoration(
+          color: StyleMateColors.oldMoneyCream,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: CustomPaint(
+          painter: const _MarcoPunteadoPainter(),
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Icon(
+                  Icons.checkroom_outlined,
+                  size: 46,
+                  color: StyleMateColors.oldMoneyGold,
+                ),
+                SizedBox(height: 10),
+                Text(
+                  'Sube una foto para detectar categoría y color',
+                  textAlign: TextAlign.center,
+                  softWrap: true,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    height: 1.4,
+                    color: StyleMateColors.oldMoneyMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Borde punteado dorado con esquinas sólidas del área de foto vacía.
+class _MarcoPunteadoPainter extends CustomPainter {
+  const _MarcoPunteadoPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) {
+      return;
+    }
+    final rect = (Offset.zero & size).deflate(12);
+    final path = Path()
+      ..addRRect(RRect.fromRectAndRadius(rect, const Radius.circular(16)));
+    final paint = Paint()
+      ..color = StyleMateColors.oldMoneyGold
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..isAntiAlias = true;
+    const guion = 7.0;
+    const hueco = 5.0;
+    for (final metrica in path.computeMetrics()) {
+      var distancia = 0.0;
+      while (distancia < metrica.length) {
+        final fin = math.min(distancia + guion, metrica.length);
+        canvas.drawPath(metrica.extractPath(distancia, fin), paint);
+        distancia = fin + hueco;
+      }
+    }
+    // Esquinas doradas: pequeños ángulos rectos en las cuatro puntas.
+    final esquina = Paint()
+      ..color = StyleMateColors.oldMoneyGold
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round
+      ..isAntiAlias = true;
+    const largo = 18.0;
+    final izquierda = rect.left;
+    final derecha = rect.right;
+    final arriba = rect.top;
+    final abajo = rect.bottom;
+    for (final trazo in <Path>[
+      Path()
+        ..moveTo(izquierda + largo, arriba)
+        ..lineTo(izquierda, arriba)
+        ..lineTo(izquierda, arriba + largo),
+      Path()
+        ..moveTo(derecha - largo, arriba)
+        ..lineTo(derecha, arriba)
+        ..lineTo(derecha, arriba + largo),
+      Path()
+        ..moveTo(izquierda, abajo - largo)
+        ..lineTo(izquierda, abajo)
+        ..lineTo(izquierda + largo, abajo),
+      Path()
+        ..moveTo(derecha - largo, abajo)
+        ..lineTo(derecha, abajo)
+        ..lineTo(derecha, abajo - largo),
+    ]) {
+      canvas.drawPath(trazo, esquina);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MarcoPunteadoPainter oldDelegate) => false;
+}
+
+/// Chip de categoría del registro (TASK-161): seleccionado en morado con texto
+/// blanco. Conserva el valor del catálogo y la misma acción de selección.
+class RegisterCategoryChip extends StatelessWidget {
+  const RegisterCategoryChip({
+    super.key,
+    required this.value,
+    required this.label,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final String value;
+  final String label;
+  final bool selected;
+  final ValueChanged<bool> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      child: ChoiceChip(
+        key: ValueKey<String>(value),
+        label: Text(
+          label,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            color: selected ? Colors.white : StyleMateTheme.contrast,
+          ),
+        ),
+        selected: selected,
+        onSelected: onSelected,
+        showCheckmark: false,
+        backgroundColor: StyleMateTheme.complementary,
+        selectedColor: StyleMateTheme.primary,
+        side: BorderSide(
+          color: selected ? StyleMateTheme.primary : StyleMateTheme.line,
+          width: selected ? 1.5 : 1,
+        ),
+        labelPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        materialTapTargetSize: MaterialTapTargetSize.padded,
+        visualDensity: VisualDensity.standard,
+      ),
+    );
+  }
+}
+
+/// CTA del registro (TASK-108/TASK-161/TASK-190).
+///
 /// Conserva `StyleMateButton` como widget real, de modo que etiquetas, claves,
-/// semántica y doble envío sigan siendo los del componente único aprobado.
+/// semántica y doble envío sigan siendo los del componente único aprobado. El
+/// acabado Old Money es una píldora con degradado dorado y texto oscuro.
 class RegisterGradientButton extends StatelessWidget {
   const RegisterGradientButton({
     super.key,
@@ -441,19 +612,36 @@ class RegisterGradientButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null;
+    final radio = BorderRadius.circular(999);
+    final colorTexto = enabled
+        ? StyleMateColors.onActionPrimary
+        : StyleMateTheme.disabledForeground;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: enabled
-            ? StyleMateColors.actionPrimary
-            : StyleMateTheme.disabledBackground,
-        borderRadius: BorderRadius.circular(16),
+        gradient: enabled
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: gold
+                    ? const <Color>[
+                        StyleMateColors.smLavender,
+                        StyleMateColors.oldMoneyGold,
+                      ]
+                    : const <Color>[
+                        StyleMateTheme.primary,
+                        StyleMateTheme.primary,
+                      ],
+              )
+            : null,
+        color: enabled ? null : StyleMateTheme.disabledBackground,
+        borderRadius: radio,
         border: Border.all(
-          color: enabled ? StyleMateColors.actionPrimary : StyleMateTheme.line,
-          width: 1,
+          color: enabled ? StyleMateColors.oldMoneyGold : StyleMateTheme.line,
+          width: 1.2,
         ),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: radio,
         child: StyleMateButton(
           key: buttonKey,
           label: label,
@@ -462,11 +650,16 @@ class RegisterGradientButton extends StatelessWidget {
           trailingIcon: trailingIcon,
           semanticLabel: semanticLabel ?? label,
           backgroundColor: Colors.transparent,
-          foregroundColor: enabled
-              ? StyleMateColors.onActionPrimary
-              : StyleMateTheme.disabledForeground,
+          foregroundColor: colorTexto,
+          borderColor: Colors.transparent,
           expand: true,
-          minimumSize: const Size(48, 56),
+          minimumSize: const Size(48, 58),
+          textStyle: TextStyle(
+            fontFamily: StyleMateTheme.kFontFamily,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: colorTexto,
+          ),
         ),
       ),
     );
@@ -549,7 +742,7 @@ class RegisterAnchoredDropdown extends StatelessWidget {
                     style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF2E1A47),
+                      color: StyleMateTheme.contrast,
                     ),
                   ),
                 ),
@@ -611,7 +804,7 @@ class RegisterAnchoredDropdown extends StatelessWidget {
                         fontWeight: FontWeight.w600,
                         color: elegidos.isEmpty
                             ? StyleMateTheme.muted
-                            : const Color(0xFF2E1A47),
+                            : StyleMateTheme.contrast,
                       ),
                     ),
                   ),
@@ -651,7 +844,7 @@ class RegisterColorWheelDialog extends StatefulWidget {
 }
 
 class _RegisterColorWheelDialogState extends State<RegisterColorWheelDialog> {
-  static const Color _fondo = Color(0xFF1C1226);
+  static const Color _fondo = StyleMateColors.smDeepPurple;
   late HSVColor _hsv;
 
   @override

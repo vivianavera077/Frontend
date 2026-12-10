@@ -13,7 +13,6 @@ import 'package:stylemate/core/widgets/stylemate_button.dart';
 import 'package:stylemate/core/widgets/stylemate_card.dart';
 import 'package:stylemate/core/widgets/stylemate_empty_state.dart';
 import 'package:stylemate/core/widgets/stylemate_expandable_section.dart';
-import 'package:stylemate/core/widgets/stylemate_garment_hero.dart';
 import 'package:stylemate/core/widgets/stylemate_header.dart';
 import 'package:stylemate/core/widgets/stylemate_loading.dart';
 import 'package:stylemate/core/widgets/stylemate_option_group.dart';
@@ -28,14 +27,11 @@ import 'package:stylemate/features/outfit/engine/outfit_engine.dart'
     show mensajeAnclaNoDisponible, mensajeSinSustituto;
 import 'package:stylemate/features/outfit/models/cero_resultado.dart';
 import 'package:stylemate/features/outfit/models/generation_options.dart';
-import 'package:stylemate/features/outfit/models/maquillaje.dart';
-import 'package:stylemate/features/outfit/models/outfit_context.dart';
 import 'package:stylemate/features/outfit/models/outfit_resultados_argumentos.dart';
 import 'package:stylemate/features/outfit/models/tipo_calzado.dart';
 import 'package:stylemate/features/outfit/view_models/outfit_results_view_model.dart';
 import 'package:stylemate/features/outfit/view_models/outfit_save_controller.dart';
 import 'package:stylemate/features/wardrobe/models/garment.dart';
-import 'package:stylemate/features/wardrobe/models/subcategoria_catalog.dart';
 import 'package:stylemate/features/outfit/engine/outfit_proposal.dart';
 import 'package:stylemate/features/wardrobe/view_models/wardrobe_view_model.dart';
 import 'package:stylemate/features/wardrobe/wardrobe_routes.dart';
@@ -148,9 +144,6 @@ class _OutfitResultsScreenState extends State<OutfitResultsScreen>
   /// mantiene el controlador del campo para no perder lo escrito al repintar.
   final TextEditingController _comentarioController = TextEditingController();
 
-  bool _relajarEstilo = false;
-  bool _relajarColor = false;
-  bool _relajarComplementos = false;
   String? _notaOpcionales;
 
   @override
@@ -247,20 +240,6 @@ class _OutfitResultsScreenState extends State<OutfitResultsScreen>
     }
   }
 
-  Future<void> _reproducirConAviso() async {
-    await widget.viewModel.reproducir();
-    if (!mounted) {
-      return;
-    }
-    setState(() => _mostrarAvisoOriginal = true);
-    _timerAvisoOriginal?.cancel();
-    _timerAvisoOriginal = Timer(const Duration(milliseconds: 2500), () {
-      if (mounted) {
-        setState(() => _mostrarAvisoOriginal = false);
-      }
-    });
-  }
-
   FocusNode _nodoCambio(RolPrenda rol, int posicion) =>
       _nodosCambio.putIfAbsent((
         rol,
@@ -342,16 +321,6 @@ class _OutfitResultsScreenState extends State<OutfitResultsScreen>
     if (aplicado == false) {
       setState(() => _avisoRechazo = mensajeSinSustituto);
     }
-  }
-
-  void _cambiarPreferencia() {
-    _ocultarAvisoOriginal();
-    final accion = widget.onCambiarPreferencia;
-    if (accion != null) {
-      accion();
-      return;
-    }
-    Navigator.of(context).pop('cambiarPreferencia');
   }
 
   void _volverAlArmario() {
@@ -1074,25 +1043,25 @@ class _OutfitResultsScreenState extends State<OutfitResultsScreen>
       child: KeyedSubtree(
         key: const ValueKey<String>('por-que-este-look'),
         child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (avisoLocal != null)
-            Semantics(
-              liveRegion: true,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                child: Text(
-                  avisoLocal,
-                  key: const ValueKey<String>('aviso-recomendacion-local'),
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: StyleMateTheme.muted,
-                    height: 1.4,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (avisoLocal != null)
+              Semantics(
+                liveRegion: true,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  child: Text(
+                    avisoLocal,
+                    key: const ValueKey<String>('aviso-recomendacion-local'),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: StyleMateTheme.muted,
+                      height: 1.4,
+                    ),
                   ),
                 ),
               ),
-            ),
-          const Divider(color: StyleMateTheme.line, height: 1),
+            const Divider(color: StyleMateTheme.line, height: 1),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
               child: Text(
@@ -1136,7 +1105,7 @@ class _OutfitResultsScreenState extends State<OutfitResultsScreen>
               ),
               _estadoAccion(viewModel.resetMensaje, 'estado-reset-asistente'),
             ],
-        ],
+          ],
         ),
       ),
     );
@@ -1528,7 +1497,6 @@ class _OutfitResultsScreenState extends State<OutfitResultsScreen>
   }
 
   Widget _pie() {
-    final viewModel = widget.viewModel;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1599,55 +1567,94 @@ class _SelectorPrendaSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final alternativas = viewModel.alternativasDelRol(rol, posicion: posicion);
     return Semantics(
+      key: const ValueKey<String>('selector-panel'),
       container: true,
       label: 'Elegir una prenda para sustituir',
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
+      child: ListenableBuilder(
+        listenable: viewModel,
+        builder: (context, _) {
+          final alternativas = viewModel.alternativasDelRol(
+            rol,
+            posicion: posicion,
+          );
+          return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            child: Text(
-              'Elige una ${_rolLabel(rol)}',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ),
-          if (alternativas.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                'No hay alternativas compatibles en tu armario.',
-                textAlign: TextAlign.center,
-              ),
-            )
-          else
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final prenda in alternativas)
-                  _opcionPrenda(context, prenda),
+                Text(
+                  'Elige una ${_rolLabel(rol)}',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 12),
+                if (alternativas.isEmpty)
+                  const Column(
+                    children: [
+                      Text(
+                        'No hay otra prenda que encaje aquí.',
+                        key: ValueKey<String>('selector-vacio-1'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: StyleMateTheme.contrast,
+                        ),
+                      ),
+                      SizedBox(height: 6),
+                      Text(
+                        'Las demás prendas de tu armario no cumplen una '
+                        'condición de este conjunto: disponibilidad, clima, '
+                        'ocasión, estilo, calzado o color. Tu prenda principal '
+                        'se mantiene fija y tu conjunto sigue igual.',
+                        key: ValueKey<String>('selector-vacio-2'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: StyleMateTheme.muted,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  )
+                else
+                  GridView.builder(
+                    key: const ValueKey<String>('selector-cuadricula'),
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          mainAxisSpacing: 12,
+                          crossAxisSpacing: 12,
+                          mainAxisExtent: 150,
+                        ),
+                    itemCount: alternativas.length,
+                    itemBuilder: (context, indice) =>
+                        _opcionPrenda(context, alternativas[indice]),
+                  ),
+                if (rol == RolPrenda.accesorio &&
+                    onRegistrarAccesorio != null) ...[
+                  const SizedBox(height: 12),
+                  StyleMateButton(
+                    label: 'Registrar accesorio nuevo',
+                    variant: StyleMateButtonType.secondary,
+                    icon: flutter.Icons.add,
+                    onPressed: onRegistrarAccesorio,
+                  ),
+                ],
+                const SizedBox(height: 16),
+                StyleMateButton(
+                  key: const ValueKey<String>('selector-cancelar'),
+                  label: 'Cancelar',
+                  variant: StyleMateButtonType.secondary,
+                  onPressed: () => Navigator.of(context).pop<bool>(false),
+                ),
               ],
             ),
-          if (rol == RolPrenda.accesorio && onRegistrarAccesorio != null) ...[
-            const SizedBox(height: 12),
-            StyleMateButton(
-              label: 'Registrar accesorio nuevo',
-              variant: StyleMateButtonType.secondary,
-              icon: flutter.Icons.add,
-              onPressed: onRegistrarAccesorio,
-            ),
-          ],
-          const SizedBox(height: 16),
-          StyleMateButton(
-            label: 'Cancelar',
-            variant: StyleMateButtonType.secondary,
-            onPressed: () => Navigator.of(context).pop<bool>(false),
-          ),
-          const SizedBox(height: 12),
-        ],
+          );
+        },
       ),
     );
   }
@@ -1676,25 +1683,21 @@ class _SelectorPrendaSheet extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          Text(
-            prenda.nombreEtiqueta?.isNotEmpty == true
-                ? prenda.nombreEtiqueta!
-                : prenda.categoria,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: StyleMateTheme.contrast,
-            ),
-            softWrap: true,
-          ),
-          if (esSeleccionada)
-            const Padding(
-              padding: EdgeInsets.only(top: 4),
-              child: Text(
-                'Ya seleccionada',
-                style: TextStyle(fontSize: 10, color: StyleMateTheme.muted),
+          Flexible(
+            child: Text(
+              prenda.nombreEtiqueta?.isNotEmpty == true
+                  ? prenda.nombreEtiqueta!
+                  : prenda.categoria,
+              key: ValueKey<String>('selector-nombre-${prenda.id}'),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: StyleMateTheme.contrast,
               ),
             ),
+          ),
         ],
       ),
     );
@@ -1724,9 +1727,13 @@ class SelectorPrendaDialogoWeb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 412),
+    return Center(
+      child: Dialog(
+        key: const ValueKey<String>('selector-panel-web'),
+        constraints: BoxConstraints(
+          maxWidth: 520,
+          maxHeight: MediaQuery.sizeOf(context).height - 48,
+        ),
         child: child,
       ),
     );

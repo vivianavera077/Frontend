@@ -7,9 +7,9 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
-import 'package:stylemate/core/widgets/stylemate_catalog_chip.dart';
 import 'package:stylemate/features/wardrobe/data/garment_service.dart';
 import 'package:stylemate/features/wardrobe/models/garment.dart';
+import 'package:stylemate/features/wardrobe/models/subcategoria_catalog.dart';
 import 'package:stylemate/features/wardrobe/view_models/register_view_model.dart';
 import 'package:stylemate/features/wardrobe/views/register_screen.dart';
 
@@ -74,35 +74,47 @@ Future<void> pumpScreen(WidgetTester tester, RegisterViewModel vm) async {
   await tester.pumpAndSettle();
 }
 
-/// El color está en la misma pantalla; solo se asegura que sea visible.
+/// La tarjeta de análisis está en la misma pantalla; solo se asegura visible.
 Future<void> _irAlColor(WidgetTester tester) async {
   await tester.ensureVisible(
-    find.byKey(const ValueKey<String>('register-color')),
+    find.byKey(const ValueKey<String>('register-analisis-color')),
   );
   await tester.pumpAndSettle();
 }
 
-/// Elige un color desde la rueda de tonalidad (sin HEX).
+/// Escribe rojo en el diálogo de color y lo confirma con «Aceptar».
 Future<void> _elegirColor(WidgetTester tester) async {
   await _irAlColor(tester);
-  await tester.tap(find.byKey(const ValueKey<String>('register-color-pick')));
-  await tester.pumpAndSettle();
-  final rueda = tester.getRect(
-    find.byKey(const ValueKey<String>('register-color-wheel')),
-  );
-  await tester.tapAt(rueda.center + Offset(rueda.width / 2 - 8, 0));
-  await tester.pumpAndSettle();
   await tester.tap(
-    find.byKey(const ValueKey<String>('register-color-wheel-use')),
+    find.byKey(const ValueKey<String>('register-analisis-color')),
+  );
+  await tester.pumpAndSettle();
+  await tester.enterText(
+    find.byKey(const ValueKey<String>('register-analisis-color-campo')),
+    'Rojo',
+  );
+  await tester.tap(
+    find.byKey(const ValueKey<String>('register-analisis-color-aceptar')),
   );
   await tester.pumpAndSettle();
 }
 
-/// Elige una categoría por su etiqueta visible.
+/// Escribe la categoría en el diálogo del lápiz y la confirma con «Aceptar».
 Future<void> _elegirCategoria(WidgetTester tester, String etiqueta) async {
-  final chip = find.text(etiqueta);
-  await tester.ensureVisible(chip);
-  await tester.tap(chip);
+  final lapiz = find.byKey(
+    const ValueKey<String>('register-analisis-categoria'),
+  );
+  await tester.ensureVisible(lapiz);
+  await tester.pumpAndSettle();
+  await tester.tap(lapiz);
+  await tester.pumpAndSettle();
+  await tester.enterText(
+    find.byKey(const ValueKey<String>('register-analisis-categoria-campo')),
+    etiqueta,
+  );
+  await tester.tap(
+    find.byKey(const ValueKey<String>('register-analisis-categoria-aceptar')),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -121,9 +133,9 @@ void main() {
       final vm = buildVm();
       await pumpScreen(tester, vm);
 
-      // Cabecera única.
-      expect(find.text('Mi armario'), findsOneWidget);
-      expect(find.text('Añade una nueva prenda a tu closet'), findsOneWidget);
+      // TASK-161: sin tarjeta de cabecera; la pantalla empieza en la foto.
+      expect(find.text('Mi armario'), findsNothing);
+      expect(find.text('Añade una nueva prenda a tu closet'), findsNothing);
 
       // Foto con cámara y galería.
       expect(
@@ -136,15 +148,15 @@ void main() {
       );
       // Categoría y color manuales.
       expect(
-        find.byKey(const ValueKey<String>('register-categoria')),
+        find.byKey(const ValueKey<String>('register-analisis-categoria')),
         findsOneWidget,
       );
       await _irAlColor(tester);
       expect(
-        find.byKey(const ValueKey<String>('register-color')),
+        find.byKey(const ValueKey<String>('register-analisis-color')),
         findsOneWidget,
       );
-      expect(find.text('Color de la prenda'), findsOneWidget);
+      expect(find.text('Color:'), findsOneWidget);
       // TASK-085: sin texto redundante de corrección de color.
       expect(
         find.text('Elige tú el color. Corregirlo no modifica tu foto.'),
@@ -184,25 +196,27 @@ void main() {
         expect(find.text('Sugerencia automática'), findsNothing);
 
         await _elegirColor(tester);
-        await tester.pumpAndSettle();
         expect(vm.form.colorId, 'rojo');
-        expect(find.text('Cambiar color'), findsOneWidget);
+        expect(find.text('Rojo'), findsOneWidget);
 
+        // El lápiz se reabre con el valor actual para corregirlo.
         await tester.tap(
-          find.byKey(const ValueKey<String>('register-color-correct')),
+          find.byKey(const ValueKey<String>('register-analisis-color')),
         );
         await tester.pumpAndSettle();
-        // «Cambiar color» reabre la rueda; al cancelar se conserva la tarjeta.
         expect(
-          find.byKey(const ValueKey<String>('register-color-wheel')),
-          findsOneWidget,
+          tester
+              .widget<TextFormField>(
+                find.byKey(
+                  const ValueKey<String>('register-analisis-color-campo'),
+                ),
+              )
+              .initialValue,
+          'Rojo',
         );
         await tester.tap(find.text('Cancelar'));
         await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey<String>('register-color-seleccionado')),
-          findsOneWidget,
-        );
+        expect(vm.form.colorId, 'rojo');
       },
     );
 
@@ -218,7 +232,7 @@ void main() {
       expect(vm.form.colorId, isNull);
       expect(vm.form.color, isEmpty);
       expect(
-        find.byKey(const ValueKey<String>('register-color-pick')),
+        find.byKey(const ValueKey<String>('register-analisis-color')),
         findsOneWidget,
       );
       expect(
@@ -227,81 +241,49 @@ void main() {
       );
     });
 
-    testWidgets('color escrito: texto libre, catálogo, cierre y quitar', (
+    testWidgets('color escrito: texto libre y catálogo desde el lápiz', (
       tester,
     ) async {
       final vm = buildVm();
       await pumpScreen(tester, vm);
       await _irAlColor(tester);
 
-      final field = find.byKey(const ValueKey<String>('register-color-custom'));
-      final use = find.byKey(
-        const ValueKey<String>('register-color-custom-use'),
+      final lapiz = find.byKey(
+        const ValueKey<String>('register-analisis-color'),
       );
-      final toggle = find.byKey(
-        const ValueKey<String>('register-color-custom-toggle'),
+      final campo = find.byKey(
+        const ValueKey<String>('register-analisis-color-campo'),
       );
-      final remove = find.byKey(
-        const ValueKey<String>('register-color-remove'),
+      final aceptar = find.byKey(
+        const ValueKey<String>('register-analisis-color-aceptar'),
       );
 
-      // 1) TASK-128: cualquier texto no vacío se acepta, sin rebotar.
-      await tester.tap(toggle);
+      // 1) Cualquier texto no vacío se acepta.
+      await tester.tap(lapiz);
       await tester.pumpAndSettle();
-      expect(field, findsOneWidget);
-      await tester.enterText(field, '12345');
-      await tester.tap(use);
+      await tester.enterText(campo, '12345');
+      await tester.tap(aceptar);
       await tester.pumpAndSettle();
       expect(vm.form.color, '12345');
-      expect(field, findsNothing);
-      expect(find.text('Cambiar color'), findsOneWidget);
-      // «Escribir color» reabre el editor manual con el valor actual.
-      await tester.tap(
-        find.byKey(const ValueKey<String>('register-color-write')),
-      );
-      await tester.pumpAndSettle();
-      expect(field, findsOneWidget);
 
       // 2) Nombre común del traductor: se resuelve a un color real.
-      await tester.enterText(field, 'Rosa pastel');
-      await tester.tap(use);
+      await tester.tap(lapiz);
+      await tester.pumpAndSettle();
+      await tester.enterText(campo, 'Rosa pastel');
+      await tester.tap(aceptar);
       await tester.pumpAndSettle();
       expect(vm.form.color, contains('Rosa pastel'));
-      expect(field, findsNothing);
-      expect(find.text('Cambiar color'), findsOneWidget);
 
-      // 3) «Cambiar color» abre la rueda; al cancelar se conserva el color.
-      await tester.tap(find.text('Cambiar color'));
+      // 3) Nombre del catálogo: conserva su ID estable.
+      await tester.tap(lapiz);
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey<String>('register-color-wheel')),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('Cancelar'));
-      await tester.pumpAndSettle();
-
-      // 4) Nombre del catálogo desde el editor: conserva su ID estable.
-      await tester.tap(
-        find.byKey(const ValueKey<String>('register-color-write')),
-      );
-      await tester.pumpAndSettle();
-      await tester.enterText(field, 'Rojo');
-      await tester.tap(use);
+      await tester.enterText(campo, 'Rojo');
+      await tester.tap(aceptar);
       await tester.pumpAndSettle();
       expect(vm.form.colorId, 'rojo');
-      expect(field, findsNothing);
-
-      // 5) «Quitar color» limpia y devuelve las acciones iniciales.
-      expect(remove, findsOneWidget);
-      await tester.tap(remove);
-      await tester.pumpAndSettle();
-      expect(vm.form.colorValue, isNull);
-      expect(field, findsNothing);
-      expect(remove, findsNothing);
-      expect(find.text('Agregar color'), findsOneWidget);
     });
 
-    testWidgets('HEX de 3 dígitos con «#» se normaliza y se agrega', (
+    testWidgets('un HEX escrito se muestra como nombre, nunca como código', (
       tester,
     ) async {
       final vm = buildVm();
@@ -309,63 +291,45 @@ void main() {
       await _irAlColor(tester);
 
       await tester.tap(
-        find.byKey(const ValueKey<String>('register-color-custom-toggle')),
+        find.byKey(const ValueKey<String>('register-analisis-color')),
       );
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.byKey(const ValueKey<String>('register-color-custom')),
+        find.byKey(const ValueKey<String>('register-analisis-color-campo')),
         '#0F0',
       );
       await tester.tap(
-        find.byKey(const ValueKey<String>('register-color-custom-use')),
+        find.byKey(const ValueKey<String>('register-analisis-color-aceptar')),
       );
       await tester.pumpAndSettle();
 
+      expect(find.textContaining('#'), findsNothing);
       expect(vm.form.colorId, isNotNull);
-      expect(
-        find.byKey(const ValueKey<String>('register-color-custom')),
-        findsNothing,
-      );
     });
 
-    testWidgets('accesorios: multi-selección con pulsera y cabello único', (
+    testWidgets('accesorios: sin chips de subcategoría en la interfaz', (
       tester,
     ) async {
       final vm = buildVm();
       await pumpScreen(tester, vm);
       await _elegirCategoria(tester, 'Accesorios');
+      expect(vm.form.categoria, 'accesorios');
 
-      // Pulsera ya existe en el catálogo y ahora se muestra.
-      final pulsera = find.byKey(
-        const ValueKey<String>('register-subcategoria-chip-pulsera'),
+      // TASK-193: la subcategoría se retiró de la UI; el catálogo sigue en el
+      // modelo pero no se pinta ningún chip ni el grupo de cabello.
+      expect(
+        find.byKey(const ValueKey<String>('register-subcategoria-accesorios')),
+        findsNothing,
       );
-      expect(pulsera, findsWidgets);
-
-      for (final id in <String>['aretes', 'cadena', 'pulsera']) {
-        await tester.tap(
-          find.byKey(ValueKey<String>('register-subcategoria-chip-$id')).first,
-        );
-        await tester.pumpAndSettle();
-      }
-      expect(vm.form.subcategoria, 'aretes,cadena,pulsera');
-
-      // Deseleccionar una sola conserva las demás.
-      await tester.tap(
-        find
-            .byKey(const ValueKey<String>('register-subcategoria-chip-cadena'))
-            .first,
+      expect(
+        find.byKey(
+          const ValueKey<String>('register-subcategoria-grupo-cabello'),
+        ),
+        findsNothing,
       );
-      await tester.pumpAndSettle();
-      expect(vm.form.subcategoria, 'aretes,pulsera');
-
-      // Cabello: una sola opción general, sin chips individuales.
       for (final id in <String>[
-        'vincha',
-        'lazo',
-        'mono',
-        'pinza',
-        'broche_cabello',
-        'coletero',
+        ...SubcategoriaCatalog.accesorios,
+        SubcategoriaCatalog.grupoCabello,
       ]) {
         expect(
           find.byKey(ValueKey<String>('register-subcategoria-chip-$id')),
@@ -373,52 +337,23 @@ void main() {
           reason: id,
         );
       }
-      final cabello = find.byKey(
-        const ValueKey<String>('register-subcategoria-grupo-cabello'),
-      );
-      await tester.tap(cabello.first);
-      await tester.pumpAndSettle();
-      expect(vm.form.subcategoria, 'aretes,pulsera,cabello');
-      // Es una sola pieza: volver a tocarlo lo quita.
-      await tester.tap(cabello.first);
-      await tester.pumpAndSettle();
-      expect(vm.form.subcategoria, 'aretes,pulsera');
     });
 
-    testWidgets('accesorios: un valor histórico de un solo ID se conserva', (
+    testWidgets('un valor histórico se conserva al guardar sin tocarlo', (
       tester,
     ) async {
-      final vm = buildVm();
+      final service = _Service();
+      final vm = buildVm(service);
       vm.setCategoria('accesorios');
       vm.setSubcategoria('lazo');
       await pumpScreen(tester, vm);
 
-      final cabello = tester.widget<StyleMateCatalogChip>(
-        find
-            .byKey(
-              const ValueKey<String>('register-subcategoria-grupo-cabello'),
-            )
-            .first,
-      );
-      expect(cabello.selected, isTrue);
+      // Sin chips visibles, el dato histórico sigue en el formulario.
       expect(
         find.byKey(const ValueKey<String>('register-subcategoria-chip-lazo')),
         findsNothing,
       );
       expect(vm.form.subcategoria, 'lazo');
-    });
-
-    testWidgets('guardar conserva la subcategoría múltiple', (tester) async {
-      final service = _Service();
-      final vm = buildVm(service);
-      await pumpScreen(tester, vm);
-      await _elegirCategoria(tester, 'Accesorios');
-      for (final id in <String>['aretes', 'cadena', 'pulsera']) {
-        await tester.tap(
-          find.byKey(ValueKey<String>('register-subcategoria-chip-$id')).first,
-        );
-        await tester.pumpAndSettle();
-      }
 
       final guardar = find.byKey(const ValueKey<String>('register-guardar'));
       await tester.ensureVisible(guardar);
@@ -426,7 +361,22 @@ void main() {
       await tester.tap(guardar);
       await tester.pumpAndSettle();
 
-      expect(service.ultimaSubcategoria, 'aretes,cadena,pulsera');
+      expect(service.ultimaSubcategoria, 'lazo');
+    });
+
+    testWidgets('guardar sin subcategoría envía null', (tester) async {
+      final service = _Service();
+      final vm = buildVm(service);
+      await pumpScreen(tester, vm);
+      await _elegirCategoria(tester, 'Calzado');
+
+      final guardar = find.byKey(const ValueKey<String>('register-guardar'));
+      await tester.ensureVisible(guardar);
+      await tester.pumpAndSettle();
+      await tester.tap(guardar);
+      await tester.pumpAndSettle();
+
+      expect(service.ultimaSubcategoria, isNull);
     });
   });
 }

@@ -54,7 +54,7 @@ void main() {
       await pumpRegister(tester);
 
       expect(find.byType(AuthCard), findsOneWidget);
-      expect(find.text('Crea tu estilo'), findsOneWidget);
+      expect(find.text('CREA TU ESTILO'), findsOneWidget);
       expect(find.text('Crear cuenta'), findsOneWidget);
 
       final fields = tester
@@ -80,7 +80,7 @@ void main() {
       final Scaffold registro = tester.widget<Scaffold>(
         find.byType(Scaffold).first,
       );
-      expect(registro.backgroundColor, StyleMateColors.surfaceEditorial);
+      expect(registro.backgroundColor, StyleMateColors.oldMoneyBackground);
       expect(registro.backgroundColor, isNot(Colors.black));
     });
 

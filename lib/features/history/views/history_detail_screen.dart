@@ -5,13 +5,13 @@ import 'package:stylemate/core/theme/stylemate_theme.dart';
 import 'package:stylemate/core/widgets/stylemate_error_state.dart';
 import 'package:stylemate/core/widgets/stylemate_header.dart';
 import 'package:stylemate/core/widgets/stylemate_loading.dart';
+import 'package:stylemate/core/widgets/stylemate_photo.dart';
 import 'package:stylemate/core/widgets/stylemate_screen.dart';
 import 'package:stylemate/features/history/data/history_service.dart';
 import 'package:stylemate/features/history/models/history_models.dart';
 import 'package:stylemate/features/history/view_models/historial_view_model.dart';
 import 'package:stylemate/features/history/views/history_dialogs.dart';
 import 'package:stylemate/features/history/widgets/history_widgets.dart';
-import 'package:stylemate/features/outfit/models/generation_options.dart';
 import 'package:stylemate/features/outfit/models/saved_outfit.dart';
 import 'package:stylemate/features/outfit/views/maquillaje_detalle.dart';
 
@@ -139,13 +139,24 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
 
   Future<void> _planificar({DateTime? fechaReintento}) async {
     final hoy = FechaCivil.hoy();
-    final fecha =
-        fechaReintento ??
-        await pedirFechaPlan(
-          context: context,
-          hoy: hoy,
-          picker: widget.selectorFecha,
-        );
+    DateTime? fecha = fechaReintento;
+    if (fecha == null) {
+      // TASK-209: límite real del backend; si falla, el selector abre normal.
+      final limite = await LimitePlanificacion.consultar(
+        widget.viewModel.service,
+        widget.outfitId,
+      );
+      if (!mounted) {
+        return;
+      }
+      fecha = await pedirFechaPlan(
+        context: context,
+        hoy: hoy,
+        primeraFecha: limite?.primeraFecha,
+        umbralDias: limite?.umbralDias,
+        picker: widget.selectorFecha,
+      );
+    }
     if (fecha == null || !mounted) {
       return;
     }
@@ -212,17 +223,7 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
           ),
           const Padding(
             padding: EdgeInsets.only(left: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(height: 4),
-                StyleMateHeader(
-                  kicker: 'Historial / Detalle',
-                  title: 'Detalle del outfit',
-                  subtitle: '',
-                ),
-              ],
-            ),
+            child: StyleMateHeader(title: 'Detalle del outfit'),
           ),
           const SizedBox(height: 20),
           _avisos(),
@@ -277,28 +278,6 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
     );
   }
 
-  String _contexto(DetalleHistorial d) {
-    final partes = <String>[
-      if (d.tieneFechaCreacion) d.fechaCreacionLegible,
-      if (d.ocasion != null)
-        'Ocasión: ${GenerationOptions.etiquetaOcasion(d.ocasion!).isEmpty ? d.ocasion : GenerationOptions.etiquetaOcasion(d.ocasion!)}',
-      if (d.clima != null)
-        'Clima: ${GenerationOptions.etiquetaClima(d.clima!).isEmpty ? d.clima : GenerationOptions.etiquetaClima(d.clima!)}',
-      if (d.calzado != null) 'Calzado: ${d.calzado}',
-    ];
-    final accesorios = d.items.where((i) => i.rol == 'accesorio').length;
-    if (accesorios > 0) {
-      partes.add('Accesorios: $accesorios');
-    }
-    if (d.items.any((i) => i.rol == 'cartera')) {
-      partes.add('Cartera');
-    }
-    if (d.items.any((i) => i.rol == 'chaqueta')) {
-      partes.add('Chaqueta');
-    }
-    return partes.join(' · ');
-  }
-
   Widget _contenido(DetalleHistorial detalle) {
     final principales = detalle.itemsOrdenados
         .where(
@@ -318,18 +297,6 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          label: _contexto(detalle),
-          child: Text(
-            _contexto(detalle),
-            style: const TextStyle(
-              fontSize: 12,
-              color: StyleMateTheme.muted,
-              height: 1.4,
-            ),
-          ),
-        ),
-        const SizedBox(height: 20),
         const Text(
           'Tu conjunto',
           style: TextStyle(
@@ -339,21 +306,24 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
           ),
         ),
         const SizedBox(height: 8),
-        for (final item in principales) _pieza(item),
+        _piezas(principales),
         if (accesorios.isNotEmpty) ...[
           const SizedBox(height: 12),
           const _TituloBloque(titulo: 'Accesorios'),
-          for (final item in accesorios) _pieza(item, total: accesorios.length),
+          const SizedBox(height: 8),
+          _piezas(accesorios, total: accesorios.length),
         ],
         if (cartera.isNotEmpty) ...[
           const SizedBox(height: 12),
           const _TituloBloque(titulo: 'Cartera'),
-          for (final item in cartera) _pieza(item),
+          const SizedBox(height: 8),
+          _piezas(cartera),
         ],
         if (chaqueta.isNotEmpty) ...[
           const SizedBox(height: 12),
           const _TituloBloque(titulo: 'Chaqueta'),
-          for (final item in chaqueta) _pieza(item),
+          const SizedBox(height: 8),
+          _piezas(chaqueta),
         ],
         if (detalle.maquillaje != null) ...[
           const SizedBox(height: 16),
@@ -438,86 +408,120 @@ class _HistoryDetailScreenState extends State<HistoryDetailScreen> {
     );
   }
 
-  Widget _pieza(ItemGuardado item, {int? total}) {
+  /// Rejilla de prendas de dos columnas por fila (TASK-205). Cada minicuadro
+  /// tiene la misma altura y muestra la foto real con su etiqueta; una foto
+  /// ausente no se inventa.
+  Widget _piezas(List<ItemGuardado> items, {int? total}) {
+    if (items.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < items.length; i += 2)
+          Padding(
+            padding: EdgeInsets.only(bottom: i + 2 < items.length ? 10 : 0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: _cuadroPrenda(items[i], total: total)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: i + 1 < items.length
+                      ? _cuadroPrenda(items[i + 1], total: total)
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// Minicuadro de una prenda: foto real a altura uniforme y etiqueta legible
+  /// (`etiquetaDe`, con el rol como respaldo si el inventario no la conoce).
+  Widget _cuadroPrenda(ItemGuardado item, {int? total}) {
     final disponible = widget.viewModel.sigueDisponible(item.garmentId);
     final esAccesorio = item.rol == 'accesorio' && total != null && total > 0;
+    final rol = item.etiquetaRol;
+    final nombre = widget.viewModel.etiquetaDe(item.garmentId);
+    final titulo = nombre == 'Prenda' && rol.isNotEmpty ? rol : nombre;
     final subtipo = item.subtipo?.trim() ?? '';
-    final etiqueta = subtipo.isEmpty
-        ? item.etiquetaRol
-        : '${item.etiquetaRol} · $subtipo';
-    final etiquetaPrenda = widget.viewModel.etiquetaDe(item.garmentId);
+    final secundaria = <String>[
+      if (rol.isNotEmpty && rol != titulo) rol,
+      if (subtipo.isNotEmpty) subtipo,
+      if (esAccesorio) 'Pieza ${item.posicion + 1} de $total',
+    ].join(' · ');
+    final foto =
+        widget.detailViewModel.detalle?.fotoUrlDe(item.garmentId) ??
+        widget.viewModel.fotoDe(item.garmentId);
+    final etiquetaFoto = 'Foto de $rol: $nombre';
     return Semantics(
       container: true,
-      label: esAccesorio
-          ? 'Foto de $etiqueta, accesorio ${item.posicion + 1} de $total: '
-                '$etiquetaPrenda'
-                '${disponible ? '' : '. Esta prenda ya no está disponible.'}'
-          : 'Foto de ${item.etiquetaRol}: $etiquetaPrenda'
-                '${disponible ? '' : '. Esta prenda ya no está disponible.'}',
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Row(
+      label:
+          '$etiquetaFoto'
+          '${disponible ? '' : '. Esta prenda ya no está disponible.'}',
+      child: Container(
+        height: 188,
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: StyleMateTheme.surfaceVariant,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: StyleMateTheme.line),
+        ),
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            HistorialMiniatura(
-              foto:
-                  widget.detailViewModel.detalle?.fotoUrlDe(item.garmentId) ??
-                  widget.viewModel.fotoDe(item.garmentId),
-              etiqueta: 'Foto de ${item.etiquetaRol}: $etiquetaPrenda',
-              tamano: 56,
-              disponible: disponible,
-            ),
-            const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    etiqueta,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: StyleMateTheme.contrast,
-                      height: 1.3,
-                    ),
-                  ),
-                  if (esAccesorio) ...[
-                    const SizedBox(height: 2),
-                    Semantics(
-                      container: true,
-                      child: Text(
-                        'Pieza ${item.posicion + 1} de $total',
-                        key: ValueKey<String>(
-                          'pieza-historial-${item.posicion}-de-$total',
-                        ),
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: StyleMateTheme.muted,
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 2),
-                  Text(
-                    etiquetaPrenda,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: StyleMateTheme.muted,
-                      height: 1.3,
-                    ),
-                  ),
-                  if (!disponible)
-                    const Text(
-                      'Esta prenda ya no está disponible',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: StyleMateTheme.muted,
-                        height: 1.3,
-                      ),
-                    ),
-                ],
+              child: SizedBox(
+                width: double.infinity,
+                child: StyleMatePhoto(
+                  imageUrl: foto?.trim() ?? '',
+                  semanticLabel: etiquetaFoto,
+                  fit: BoxFit.cover,
+                  cacheWidth: 320,
+                  backgroundColor: StyleMateTheme.complementary,
+                ),
               ),
             ),
+            const SizedBox(height: 6),
+            Text(
+              titulo,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: StyleMateTheme.contrast,
+                height: 1.25,
+              ),
+            ),
+            if (secundaria.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                secundaria,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: StyleMateTheme.muted,
+                  height: 1.25,
+                ),
+              ),
+            ],
+            if (!disponible) ...[
+              const SizedBox(height: 2),
+              const Text(
+                'Esta prenda ya no está disponible',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: StyleMateTheme.muted,
+                  height: 1.25,
+                ),
+              ),
+            ],
           ],
         ),
       ),

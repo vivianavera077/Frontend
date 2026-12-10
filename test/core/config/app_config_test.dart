@@ -5,7 +5,7 @@ import 'package:stylemate/core/config/supabase_bootstrap.dart';
 
 void main() {
   group('AppConfig — configuración por --dart-define', () {
-    test('emulador Android usa 10.0.2.2 para la API', () {
+    test('referencia de desarrollo local del emulador Android', () {
       expect(
         AppConfig.defaultApiBaseUrlFor(
           isWeb: false,
@@ -15,7 +15,7 @@ void main() {
       );
     });
 
-    test('web y escritorio usan localhost para la API', () {
+    test('referencia de desarrollo local para web y escritorio', () {
       expect(
         AppConfig.defaultApiBaseUrlFor(
           isWeb: true,
@@ -43,10 +43,17 @@ void main() {
       );
     });
 
-    test('sin --dart-define usa el valor por defecto de la plataforma', () {
-      // flutter test se ejecuta como Android y sin web.
-      expect(AppConfig.resolvedApiBaseUrl, 'http://10.0.2.2:3000');
-    });
+    test(
+      'sin --dart-define usa la URL de producción incluso en depuración',
+      () {
+        // flutter test se ejecuta en kDebugMode y como Android: el modo ya no
+        // cambia la base; un APK de depuración en teléfono físico también debe
+        // alcanzar el backend real.
+        expect(AppConfig.resolvedApiBaseUrl, AppConfig.produccionApiBaseUrl);
+        expect(AppConfig.resolvedApiBaseUrl, isNot('http://10.0.2.2:3000'));
+        expect(AppConfig.resolvedApiBaseUrl, isNot('http://localhost:3000'));
+      },
+    );
 
     test('TASK-080: la base de producción es la URL pública de Railway', () {
       // URL real fijada en AppConfig (TASK-078/080): host HTTPS, sin /api/v1
@@ -67,8 +74,8 @@ void main() {
       const definido = String.fromEnvironment('API_BASE_URL', defaultValue: '');
       expect(AppConfig.apiBaseUrl, definido);
       if (definido.isEmpty) {
-        // flutter test corre en depuración y sin web: valor Android.
-        expect(AppConfig.resolvedApiBaseUrl, 'http://10.0.2.2:3000');
+        // Sin define se usa producción, también en depuración.
+        expect(AppConfig.resolvedApiBaseUrl, AppConfig.produccionApiBaseUrl);
         return;
       }
       expect(

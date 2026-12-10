@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:stylemate/core/theme/stylemate_theme.dart';
+import 'package:stylemate/core/theme/stylemate_colors.dart';
+import 'package:stylemate/core/theme/stylemate_typography.dart';
 import 'package:stylemate/features/history/data/history_service.dart';
 import 'package:stylemate/features/history/models/history_models.dart';
 import 'package:stylemate/features/history/view_models/historial_view_model.dart';
@@ -109,7 +110,7 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
               vm.mensajeError ?? 'Inténtalo de nuevo.',
               style: const TextStyle(
                 fontSize: 12,
-                color: StyleMateTheme.contrast,
+                color: StyleMateColors.oldMoneyText,
               ),
             ),
             const SizedBox(height: 18),
@@ -119,7 +120,8 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
                 key: const ValueKey('reintentar-calendario'),
                 onPressed: vm.cargar,
                 style: FilledButton.styleFrom(
-                  backgroundColor: StyleMateTheme.primary,
+                  backgroundColor: StyleMateColors.oldMoneyText,
+                  foregroundColor: StyleMateColors.oldMoneyCream,
                 ),
                 child: const Text('Reintentar'),
               ),
@@ -138,9 +140,10 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
           const Text(
             'Calendario',
             style: TextStyle(
-              fontSize: 15,
+              fontFamily: StyleMateTypography.fontDisplay,
+              fontSize: 20,
               fontWeight: FontWeight.w600,
-              color: StyleMateTheme.contrast,
+              color: StyleMateColors.oldMoneyText,
             ),
           ),
           const SizedBox(height: 8),
@@ -159,9 +162,9 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
             key: const ValueKey<String>('calendario-marco'),
             padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
             decoration: BoxDecoration(
-              color: StyleMateTheme.complementary,
+              color: StyleMateColors.oldMoneyCream,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: StyleMateTheme.cardBorder),
+              border: Border.all(color: StyleMateColors.oldMoneyLine),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -181,7 +184,7 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
-                          color: StyleMateTheme.contrast,
+                          color: StyleMateColors.oldMoneyText,
                         ),
                       ),
                     ),
@@ -216,7 +219,10 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
               minimumSize: const Size(48, 48),
               padding: EdgeInsets.zero,
             ),
-            icon: const Icon(Icons.chevron_left, color: StyleMateTheme.primary),
+            icon: const Icon(
+              Icons.chevron_left,
+              color: StyleMateColors.oldMoneyText,
+            ),
             onPressed: () => _cambiarPeriodo(-1),
           ),
         ),
@@ -225,10 +231,11 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
             _rotulo,
             textAlign: TextAlign.center,
             style: const TextStyle(
-              fontSize: 14,
+              fontFamily: StyleMateTypography.fontDisplay,
+              fontSize: 16,
               fontWeight: FontWeight.w600,
               letterSpacing: 0.3,
-              color: StyleMateTheme.contrast,
+              color: StyleMateColors.oldMoneyText,
               height: 1.25,
             ),
           ),
@@ -246,7 +253,7 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
             ),
             icon: const Icon(
               Icons.chevron_right,
-              color: StyleMateTheme.primary,
+              color: StyleMateColors.oldMoneyText,
             ),
             onPressed: () => _cambiarPeriodo(1),
           ),
@@ -270,7 +277,7 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
                   fontSize: 10.5,
                   fontWeight: FontWeight.w600,
                   letterSpacing: 1,
-                  color: StyleMateTheme.muted,
+                  color: StyleMateColors.oldMoneyMuted,
                 ),
               ),
             ),
@@ -336,9 +343,14 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
     final hoy = FechaCivil.aTexto(_hoyEcuador());
     final esHoy = texto == hoy;
     final seleccionada = texto == _seleccionada;
-    final borde = seleccionada || esHoy
-        ? Border.all(color: StyleMateTheme.primary, width: 1.5)
-        : Border.all(color: StyleMateTheme.line);
+    final tieneEventos = entradas.isNotEmpty;
+    // TASK-183: el contorno distingue «sin eventos»; selección en dorado y
+    // «hoy» en oscuro, sin depender solo del color (la semántica lo detalla).
+    final borde = seleccionada
+        ? Border.all(color: StyleMateColors.oldMoneyGold, width: 1.6)
+        : esHoy
+        ? Border.all(color: StyleMateColors.oldMoneyText, width: 1.4)
+        : Border.all(color: StyleMateColors.oldMoneyLine);
     final etiqueta = entradas.isEmpty
         ? 'Sin eventos'
         : planes > 0 && usos > 0
@@ -363,8 +375,10 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
             alignment: Alignment.centerLeft,
             decoration: BoxDecoration(
               color: seleccionada
-                  ? StyleMateTheme.secondary
-                  : StyleMateTheme.complementary,
+                  ? StyleMateColors.oldMoneyGoldSoft
+                  : tieneEventos
+                  ? StyleMateColors.oldMoneyCream
+                  : Colors.transparent,
               borderRadius: BorderRadius.circular(12),
               border: borde,
             ),
@@ -377,7 +391,7 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
                     '${dia.day} de ${FechaCivil.meses[dia.month - 1]}',
                     style: const TextStyle(
                       fontSize: 12,
-                      color: StyleMateTheme.contrast,
+                      color: StyleMateColors.oldMoneyText,
                     ),
                   ),
                 ),
@@ -417,8 +431,10 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
                     padding: const EdgeInsets.all(1.5),
                     decoration: BoxDecoration(
                       color: seleccionada
-                          ? StyleMateTheme.secondary
-                          : StyleMateTheme.complementary,
+                          ? StyleMateColors.oldMoneyGoldSoft
+                          : tieneEventos
+                          ? StyleMateColors.oldMoneyCream
+                          : Colors.transparent,
                       borderRadius: BorderRadius.circular(8),
                       border: borde,
                     ),
@@ -435,7 +451,7 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
                                   ? FontWeight.w700
                                   : FontWeight.w600,
                               height: 1.1,
-                              color: StyleMateTheme.contrast,
+                              color: StyleMateColors.oldMoneyText,
                             ),
                           ),
                           const SizedBox(height: 1),
@@ -460,15 +476,15 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
     return Semantics(
       container: true,
       label:
-          'Leyenda: círculo con contorno, Planificado; círculo relleno, '
-          'Usado; cuadrado, Sin eventos.',
+          'Leyenda: círculo dorado, Planificado; círculo oscuro, Usado; '
+          'círculo con contorno, Sin eventos.',
       child: Container(
         key: const ValueKey<String>('calendario-leyenda'),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: StyleMateTheme.surfaceVariant,
+          color: StyleMateColors.oldMoneyCream,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: StyleMateTheme.line),
+          border: Border.all(color: StyleMateColors.oldMoneyLine),
         ),
         child: Wrap(
           spacing: 16,
@@ -486,11 +502,14 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
             _entradaLeyenda(
               'Sin eventos',
               Container(
-                width: 8,
-                height: 8,
+                width: 9,
+                height: 9,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(2),
-                  border: Border.all(color: StyleMateTheme.muted, width: 1.3),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: StyleMateColors.oldMoneyMuted,
+                    width: 1.3,
+                  ),
                 ),
               ),
             ),
@@ -513,7 +532,7 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
           style: const TextStyle(
             fontSize: 11.5,
             letterSpacing: 0.15,
-            color: StyleMateTheme.muted,
+            color: StyleMateColors.oldMoneyMuted,
             height: 1.3,
           ),
         ),
@@ -528,16 +547,27 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
       return;
     }
     final hoy = _hoyEcuador();
-    final elegida =
-        fecha ??
-        await pedirFechaPlan(
-          context: context,
-          hoy: hoy,
-          fechaInicial:
-              FechaCivil.desdeTexto(entrada.fecha) ??
-              FechaCivil.siguienteDia(hoy),
-          picker: widget.selectorFecha,
-        );
+    DateTime? elegida = fecha;
+    if (elegida == null) {
+      // TASK-209: límite real del backend; si falla, el selector abre normal.
+      final limite = await LimitePlanificacion.consultar(
+        widget.viewModel.service,
+        entrada.outfitId,
+      );
+      if (!mounted) {
+        return;
+      }
+      elegida = await pedirFechaPlan(
+        context: context,
+        hoy: hoy,
+        fechaInicial:
+            FechaCivil.desdeTexto(entrada.fecha) ??
+            FechaCivil.siguienteDia(hoy),
+        primeraFecha: limite?.primeraFecha,
+        umbralDias: limite?.umbralDias,
+        picker: widget.selectorFecha,
+      );
+    }
     if (elegida == null || !mounted) {
       return;
     }
@@ -556,9 +586,17 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
   Future<void> _planificarOutfit(String outfitId) async {
     if (outfitId.trim().isEmpty) return;
     final hoy = _hoyEcuador();
+    // TASK-209: límite real del backend; si falla, el selector abre normal.
+    final limite = await LimitePlanificacion.consultar(
+      widget.viewModel.service,
+      outfitId,
+    );
+    if (!mounted) return;
     final elegida = await pedirFechaPlan(
       context: context,
       hoy: hoy,
+      primeraFecha: limite?.primeraFecha,
+      umbralDias: limite?.umbralDias,
       picker: widget.selectorFecha,
     );
     if (elegida == null || !mounted) return;
@@ -707,9 +745,10 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
         Text(
           'Outfits del ${FechaCivil.legible(fecha)}',
           style: const TextStyle(
-            fontSize: 15,
+            fontFamily: StyleMateTypography.fontDisplay,
+            fontSize: 18,
             fontWeight: FontWeight.w600,
-            color: StyleMateTheme.contrast,
+            color: StyleMateColors.oldMoneyText,
           ),
         ),
         const SizedBox(height: 8),
@@ -741,10 +780,11 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
   Widget _diaVacio() {
     return Container(
       key: const ValueKey<String>('dia-sin-datos'),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: StyleMateTheme.secondary,
+        color: StyleMateColors.oldMoneyCream,
         borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: StyleMateColors.oldMoneyLine),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -754,7 +794,7 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: StyleMateTheme.contrast,
+              color: StyleMateColors.oldMoneyText,
               height: 1.4,
             ),
           ),
@@ -788,11 +828,12 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
     final miniaturas = esPlan
         ? idsPrenda.toList(growable: false)
         : idsPrenda.take(3).toList(growable: false);
+    final fechaLegible = FechaCivil.legible(entrada.fecha);
     return Semantics(
       container: true,
-      label:
-          '${esPlan ? 'Planificado' : 'Usado'} el '
-          '${FechaCivil.legible(entrada.fecha)}.',
+      label: esPlan
+          ? 'Planificado el $fechaLegible.'
+          : 'Usaste este outfit el $fechaLegible.',
       child: Container(
         key: ValueKey<String>(
           'fila-dia-${esPlan ? 'plan' : 'uso'}-${entrada.outfitId}',
@@ -800,13 +841,30 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: StyleMateTheme.complementary,
+          color: StyleMateColors.oldMoneyCream,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: StyleMateTheme.cardBorder),
+          border: Border.all(color: StyleMateColors.oldMoneyLine),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // TASK-206: el uso real se informa arriba con su fecha, sin
+            // acciones: no hace falta pulsar «Entendido».
+            if (!esPlan)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'Usaste este outfit el $fechaLegible.',
+                  key: ValueKey<String>(
+                    'mensaje-uso-${entrada.eventoId ?? entrada.outfitId}',
+                  ),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: StyleMateColors.oldMoneyText,
+                    height: 1.4,
+                  ),
+                ),
+              ),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -832,13 +890,23 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: esPlan
-                        ? StyleMateTheme.primary
-                        : StyleMateTheme.contrast,
+                        ? StyleMateColors.oldMoneyGold
+                        : StyleMateColors.oldMoneyText,
                     height: 1.3,
                   ),
                 ),
               ],
             ),
+            // TASK-183/TASK-206: «Ver look ↗» reutiliza la acción real que abre
+            // el detalle; se mantiene en planificados y se retira en usados,
+            // donde solo se informa la fecha real del uso.
+            if (esPlan && encontrados.isNotEmpty)
+              HistorialFilaBoton(
+                clave: 'ver-look-plan-${entrada.planId ?? entrada.outfitId}',
+                etiqueta: 'Ver look ↗',
+                icono: Icons.north_east,
+                onPressed: () => widget.onAbrirDetalle(encontrados.first),
+              ),
             if (esPlan && entrada.planId != null) ...[
               HistorialFilaBoton(
                 clave: 'mover-plan-${entrada.planId}',
@@ -881,7 +949,7 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
                 'o crear una nueva desde el calendario.',
                 style: TextStyle(
                   fontSize: 11,
-                  color: StyleMateTheme.muted,
+                  color: StyleMateColors.oldMoneyMuted,
                   height: 1.3,
                 ),
               ),
@@ -891,7 +959,7 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
                 'corregirlo o deshacerlo.',
                 style: TextStyle(
                   fontSize: 11,
-                  color: StyleMateTheme.muted,
+                  color: StyleMateColors.oldMoneyMuted,
                   height: 1.3,
                 ),
               ),

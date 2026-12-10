@@ -3,10 +3,12 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' as flutter show Icons;
 import 'package:material_ui/material_ui.dart';
+import 'package:stylemate/core/theme/stylemate_colors.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
 import 'package:stylemate/core/theme/stylemate_typography.dart';
 import 'package:stylemate/core/widgets/stylemate_card.dart';
 import 'package:stylemate/core/widgets/stylemate_kpi_card.dart';
+import 'package:stylemate/core/widgets/stylemate_photo.dart';
 import 'package:stylemate/features/stats/models/stats_models.dart';
 
 /// Compatibilidad con los nombres visibles de M7.
@@ -143,6 +145,162 @@ List<UsoPrenda> prendasMenosUsadasDelDia(
     ...sinUso.sublist(0, indice),
   ];
   return List<UsoPrenda>.unmodifiable(rotadas.take(maximo));
+}
+
+/// Tarjeta destacada Old Money de una prenda (TASK-187).
+///
+/// Muestra la foto real resuelta por el inventario propio; si no hay foto dibuja
+/// un marcador con la inicial del nombre (o un icono) y nunca inventa una
+/// imagen. Los usos van subrayados para que el número sea el protagonista. Sin
+/// prenda se informa con texto honesto en lugar de rellenar con ceros supuestos.
+class StatsPrendaDestacada extends StatelessWidget {
+  const StatsPrendaDestacada({
+    super.key,
+    required this.clave,
+    required this.titulo,
+    required this.nombre,
+    required this.usos,
+    required this.foto,
+    required this.vacio,
+  });
+
+  /// Prefijo de las claves estables de la tarjeta (`-usos`, `-inicial`).
+  final String clave;
+  final String titulo;
+  final String? nombre;
+  final int? usos;
+  final String? foto;
+  final String vacio;
+
+  static const double _ladoRetrato = 72;
+
+  @override
+  Widget build(BuildContext context) {
+    final nombreVisible = nombre?.trim() ?? '';
+    final tiene = nombreVisible.isNotEmpty && usos != null;
+    final usosTexto = usos == null ? '' : '$usos ${usos == 1 ? 'uso' : 'usos'}';
+    return Semantics(
+      container: true,
+      label: tiene
+          ? '$titulo. $nombreVisible, $usosTexto en el periodo.'
+          : '$titulo. $vacio',
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: StyleMateColors.oldMoneyCream,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: StyleMateColors.oldMoneyGold.withValues(alpha: 0.55),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              titulo,
+              style: const TextStyle(
+                fontFamily: StyleMateTypography.fontDisplay,
+                fontFamilyFallback: StyleMateTypography.fontFamilyFallback,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: StyleMateColors.oldMoneyText,
+                height: 1.25,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Center(child: _retrato(tiene ? nombreVisible : '')),
+            const SizedBox(height: 10),
+            if (!tiene)
+              Text(
+                vacio,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: StyleMateColors.oldMoneyMuted,
+                  height: 1.35,
+                ),
+              )
+            else ...[
+              Text(
+                nombreVisible,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: StyleMateColors.oldMoneyText,
+                  height: 1.3,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                usosTexto,
+                key: ValueKey<String>('$clave-usos'),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: StyleMateColors.oldMoneyText,
+                  height: 1.3,
+                  decoration: TextDecoration.underline,
+                  decorationColor: StyleMateColors.oldMoneyGold,
+                  decorationThickness: 1.5,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _retrato(String nombre) {
+    final url = foto?.trim() ?? '';
+    if (url.isNotEmpty) {
+      return SizedBox(
+        width: _ladoRetrato,
+        height: _ladoRetrato,
+        child: StyleMatePhoto(
+          imageUrl: url,
+          semanticLabel: 'Foto de ${nombre.isEmpty ? 'la prenda' : nombre}',
+          cacheWidth: (_ladoRetrato * 2).round(),
+          borderRadius: _ladoRetrato / 2,
+          backgroundColor: StyleMateColors.oldMoneyPhotoBackground,
+          emptyLabel: 'Sin foto',
+        ),
+      );
+    }
+    final inicial = nombre.isEmpty
+        ? null
+        : nombre.substring(0, 1).toUpperCase();
+    return Container(
+      width: _ladoRetrato,
+      height: _ladoRetrato,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: StyleMateColors.oldMoneyGoldSoft,
+        shape: BoxShape.circle,
+        border: Border.all(color: StyleMateColors.oldMoneyGold, width: 1.2),
+      ),
+      child: inicial == null
+          ? const Icon(
+              flutter.Icons.checkroom,
+              size: 26,
+              color: StyleMateColors.oldMoneyText,
+            )
+          : Text(
+              inicial,
+              key: ValueKey<String>('$clave-inicial'),
+              style: const TextStyle(
+                fontFamily: StyleMateTypography.fontDisplay,
+                fontFamilyFallback: StyleMateTypography.fontFamilyFallback,
+                fontSize: 28,
+                fontWeight: FontWeight.w600,
+                color: StyleMateColors.oldMoneyText,
+                height: 1,
+              ),
+            ),
+    );
+  }
 }
 
 /// Glosario desplegable con definiciones literales de las métricas visibles.

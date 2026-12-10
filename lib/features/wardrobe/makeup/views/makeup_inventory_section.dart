@@ -275,7 +275,6 @@ class _MakeupInventorySectionState extends State<MakeupInventorySection> {
   }
 
   Widget _buildTarjeta(MakeupProduct producto) {
-    final vm = widget.viewModel;
     return AuthCard(
       child: Semantics(
         container: true,

@@ -1,20 +1,22 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' as flutter show Icons;
 import 'package:material_ui/material_ui.dart';
+import 'package:stylemate/core/theme/stylemate_colors.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
 import 'package:stylemate/core/widgets/stylemate_photo.dart';
 import 'package:stylemate/features/wardrobe/data/garment_service.dart';
 import 'package:stylemate/features/wardrobe/models/disponibilidad.dart';
 import 'package:stylemate/features/wardrobe/models/garment.dart';
 import 'package:stylemate/features/wardrobe/models/garment_form_state.dart';
-import 'package:stylemate/features/profile/models/profile_preferences.dart';
 import 'package:stylemate/features/wardrobe/views/favorite_button.dart';
+import 'package:stylemate/features/wardrobe/widgets/garment_color_view.dart';
 
-/// Tarjeta minimalista de prenda en cuadrícula de 2 columnas (TASK-105).
+/// Tarjeta de prenda en cuadrícula de 2 columnas (TASK-105/TASK-159).
 ///
-/// Fondo blanco puro, bordes redondeados (16px), sombra sutil, 70% imagen con
-/// ClipRRect superior y 30% metadatos con nombre, menú modal de 3 puntitos,
-/// color y estado disponible compacto.
+/// Fondo blanco, esquinas suaves y sombra mínima. Sobre la foto: chip con el
+/// estado real arriba a la izquierda y corazón de favorita arriba a la derecha.
+/// Debajo: nombre en negrita junto al menú de 3 puntos, y color con su
+/// circulito. Solo presentación: no cambia datos ni acciones.
 class WardrobeGarmentCard extends StatelessWidget {
   const WardrobeGarmentCard({
     super.key,
@@ -48,18 +50,24 @@ class WardrobeGarmentCard extends StatelessWidget {
     final categoryLabel = GarmentFormState.etiqueta(garment.categoria);
     final colorName =
         garment.color ?? garment.colorDominante ?? 'Color no indicado';
-    final swatch = _swatchColor(garment.color, garment.colorDominante);
+    // TASK-202: misma muestra que el registro y el detalle; nunca morado por
+    // defecto para un color libre.
+    final swatch = muestraColorPrenda(garment.color, garment.colorDominante);
 
     return Semantics(
       container: true,
       label: 'Prenda $label, $categoryLabel',
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          // TASK-176: tarjeta crema Old Money con borde dorado tenue.
+          color: StyleMateColors.oldMoneyCream,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: StyleMateColors.oldMoneyGold.withValues(alpha: 0.35),
+          ),
           boxShadow: <BoxShadow>[
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.06),
+              color: StyleMateColors.oldMoneyText.withValues(alpha: 0.05),
               blurRadius: 10,
               offset: const Offset(0, 4),
             ),
@@ -69,12 +77,12 @@ class WardrobeGarmentCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            // 70% superior para la imagen con esquinas redondeadas
+            // Zona superior: foto con las acciones superpuestas.
             Expanded(
-              flex: 70,
+              flex: 68,
               child: ClipRRect(
                 borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(16),
+                  top: Radius.circular(18),
                 ),
                 child: Stack(
                   fit: StackFit.expand,
@@ -83,10 +91,10 @@ class WardrobeGarmentCard extends StatelessWidget {
                       imageUrl: garment.photoUrl,
                       semanticLabel: 'Foto propia de $label',
                       cacheWidth: 512,
-                      // TASK-142: la prenda completa, sin recortar patas ni
-                      // extremos, sobre un fondo neutro claro.
+                      // TASK-142/159: la prenda completa, sin recortar patas ni
+                      // extremos, sobre fondo cálido neutro.
                       fit: BoxFit.contain,
-                      backgroundColor: const Color(0xFFF7F4FA),
+                      backgroundColor: StyleMateColors.oldMoneyPhotoBackground,
                     ),
                     if (onVerFoto != null)
                       Positioned.fill(
@@ -103,9 +111,22 @@ class WardrobeGarmentCard extends StatelessWidget {
                           ),
                         ),
                       ),
+                    // TASK-173: el chip de estado real ocupa la esquina
+                    // superior izquierda. El margen derecho reserva el ancho
+                    // del corazón (48 + 2) para que nunca lo invada.
                     Positioned(
-                      top: 4,
-                      right: 4,
+                      top: 2,
+                      left: 2,
+                      right: 54,
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: _buildDisponibilidadChip(garment),
+                      ),
+                    ),
+                    // El corazón conserva su esquina superior derecha.
+                    Positioned(
+                      top: 2,
+                      right: 2,
                       child: FavoriteButton(
                         garmentService: garmentService,
                         uid: uid,
@@ -118,18 +139,17 @@ class WardrobeGarmentCard extends StatelessWidget {
                 ),
               ),
             ),
-            // 30% inferior para metadatos y acciones
+            // Zona inferior: nombre en negrita junto al menú de 3 puntos y
+            // color con circulito.
             Expanded(
-              flex: 30,
+              flex: 32,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+                padding: const EdgeInsets.fromLTRB(10, 4, 6, 8),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
-                    // Fila 1: Nombre de la prenda + 3 puntitos
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: <Widget>[
                         Expanded(
                           child: Text(
@@ -137,13 +157,16 @@ class WardrobeGarmentCard extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF4A148C),
+                              fontFamily: 'serif',
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: StyleMateColors.oldMoneyText,
                               height: 1.2,
                             ),
                           ),
                         ),
+                        // TASK-173: el menú sale de la foto y queda junto al
+                        // nombre; conserva sus 4 acciones y su hoja modal.
                         _ActionMenuButton(
                           garment: garment,
                           onVerDetalle: onVerDetalle,
@@ -153,7 +176,7 @@ class WardrobeGarmentCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    // Fila 2: Muestra cromática y nombre de color
+                    const SizedBox(height: 2),
                     Row(
                       children: <Widget>[
                         Container(
@@ -177,7 +200,7 @@ class WardrobeGarmentCard extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w400,
-                              color: Colors.grey[700],
+                              color: StyleMateColors.oldMoneyMuted,
                               height: 1.1,
                             ),
                             maxLines: 1,
@@ -186,8 +209,6 @@ class WardrobeGarmentCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    // Fila 3: Estado de disponibilidad compacto
-                    _buildDisponibilidadTag(garment),
                   ],
                 ),
               ),
@@ -198,52 +219,74 @@ class WardrobeGarmentCard extends StatelessWidget {
     );
   }
 
-  Widget _buildDisponibilidadTag(Garment garment) {
+  /// Chip compacto con el estado REAL de la prenda: icono y texto, nunca solo
+  /// color (TASK-178). Usa la tipografía de la app y la paleta Old Money:
+  /// disponible en dorado suave con texto oscuro; el resto en fondo oscuro
+  /// con texto crema. Ambos pares superan contraste 4.5:1.
+  Widget _buildDisponibilidadChip(Garment garment) {
     final disp = garment.disponibilidad;
     final isDisponible = disp == Disponibilidad.disponible;
-    final textColor = isDisponible
-        ? Colors.green[700]!
-        : _disponibilidadColor(disp);
+    final fondo = isDisponible
+        ? StyleMateColors.oldMoneyGoldSoft
+        : StyleMateColors.oldMoneyText;
+    final texto = isDisponible
+        ? StyleMateColors.oldMoneyText
+        : StyleMateColors.oldMoneyCream;
 
-    return Text(
-      garment.disponibilidadEtiqueta,
-      style: TextStyle(
-        fontSize: 11,
-        fontWeight: FontWeight.w600,
-        color: textColor,
+    return Container(
+      key: ValueKey<String>('garment-availability-${garment.id}'),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: fondo,
+        borderRadius: BorderRadius.circular(999),
+        border: isDisponible
+            ? Border.all(color: StyleMateColors.oldMoneyGold)
+            : null,
       ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(_disponibilidadIcono(disp), size: 10, color: texto),
+          const SizedBox(width: 3),
+          Flexible(
+            child: Text(
+              garment.disponibilidadEtiqueta,
+              style: TextStyle(
+                fontFamily: StyleMateTheme.kFontFamily,
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: texto,
+                height: 1.1,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  Color _swatchColor(String? color, String? colorDominante) {
-    final id = color ?? colorDominante;
-    if (id == null) {
-      return StyleMateTheme.muted;
+  IconData _disponibilidadIcono(String value) {
+    switch (value) {
+      case Disponibilidad.disponible:
+        return flutter.Icons.check;
+      case Disponibilidad.lavanderia:
+        return flutter.Icons.local_laundry_service_outlined;
+      case Disponibilidad.prestada:
+        return flutter.Icons.handshake_outlined;
+      case Disponibilidad.guardadaTemporada:
+        return flutter.Icons.ac_unit;
+      default:
+        return flutter.Icons.checkroom;
     }
-    final swatch =
-        ProfilePreferenceCatalog.colorSwatches[id.trim().toLowerCase()];
-    return swatch ?? const Color(0xFF4A148C);
   }
 
   bool _isLight(Color c) => c.computeLuminance() > 0.5;
-
-  Color _disponibilidadColor(String value) {
-    switch (value) {
-      case Disponibilidad.lavanderia:
-        return const Color(0xFF1565C0);
-      case Disponibilidad.prestada:
-        return const Color(0xFFE65100);
-      case Disponibilidad.guardadaTemporada:
-        return const Color(0xFF6A1B9A);
-      default:
-        return Colors.grey[700]!;
-    }
-  }
 }
 
-/// Menú de 3 puntitos que abre showModalBottomSheet con las 4 acciones (TASK-105).
+/// Menú de 3 puntitos que abre showModalBottomSheet con las 4 acciones
+/// (TASK-105). TASK-173: se muestra junto al nombre, fuera de la foto.
 class _ActionMenuButton extends StatelessWidget {
   const _ActionMenuButton({
     required this.garment,
@@ -262,7 +305,7 @@ class _ActionMenuButton extends StatelessWidget {
   void _showOptions(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: StyleMateColors.oldMoneyCream,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -272,86 +315,81 @@ class _ActionMenuButton extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              ListTile(
-                leading: const Icon(
-                  flutter.Icons.visibility_outlined,
-                  color: Color(0xFF4A148C),
-                  size: 22,
-                ),
-                title: const Text(
-                  'Ver detalle',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF2E1A47),
-                  ),
-                ),
-                onTap: () {
-                  Navigator.of(bottomSheetContext).pop();
-                  onVerDetalle?.call(garment);
-                },
+              _opcion(
+                context: bottomSheetContext,
+                icono: flutter.Icons.visibility_outlined,
+                texto: 'Ver detalle',
+                alTocar: onVerDetalle,
               ),
-              ListTile(
-                leading: const Icon(
-                  flutter.Icons.edit_outlined,
-                  color: Color(0xFF4A148C),
-                  size: 22,
-                ),
-                title: const Text(
-                  'Editar',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF2E1A47),
-                  ),
-                ),
-                onTap: () {
-                  Navigator.of(bottomSheetContext).pop();
-                  onEditar?.call(garment);
-                },
+              _separador(),
+              _opcion(
+                context: bottomSheetContext,
+                icono: flutter.Icons.edit_outlined,
+                texto: 'Editar',
+                alTocar: onEditar,
               ),
-              ListTile(
-                leading: const Icon(
-                  flutter.Icons.sync_outlined,
-                  color: Color(0xFF4A148C),
-                  size: 22,
-                ),
-                title: const Text(
-                  'Cambiar disponibilidad',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF2E1A47),
-                  ),
-                ),
-                onTap: () {
-                  Navigator.of(bottomSheetContext).pop();
-                  onCambiarDisponibilidad?.call(garment);
-                },
+              _separador(),
+              _opcion(
+                context: bottomSheetContext,
+                icono: flutter.Icons.sync_outlined,
+                texto: 'Cambiar disponibilidad',
+                alTocar: onCambiarDisponibilidad,
               ),
-              ListTile(
-                leading: const Icon(
-                  flutter.Icons.delete_outline,
-                  color: Colors.redAccent,
-                  size: 22,
-                ),
-                title: const Text(
-                  'Dar de baja',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.redAccent,
-                  ),
-                ),
-                onTap: () {
-                  Navigator.of(bottomSheetContext).pop();
-                  onDarDeBaja?.call(garment);
-                },
+              _separador(),
+              _opcion(
+                context: bottomSheetContext,
+                icono: flutter.Icons.delete_outline,
+                texto: 'Dar de baja',
+                alTocar: onDarDeBaja,
+                destructivo: true,
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  /// Separador sutil de la hoja con el token Old Money.
+  Widget _separador() => const Divider(
+    height: 1,
+    thickness: 1,
+    color: StyleMateColors.oldMoneyLine,
+    indent: 16,
+    endIndent: 16,
+  );
+
+  /// Acción de la hoja: textos con la tipografía de la app, iconos dorados y
+  /// «Dar de baja» en el color destructivo por significado (TASK-178).
+  Widget _opcion({
+    required BuildContext context,
+    required IconData icono,
+    required String texto,
+    required void Function(Garment)? alTocar,
+    bool destructivo = false,
+  }) {
+    final colorTexto = destructivo
+        ? StyleMateColors.destructive
+        : StyleMateColors.oldMoneyText;
+    final colorIcono = destructivo
+        ? StyleMateColors.destructive
+        : StyleMateColors.oldMoneyGold;
+
+    return ListTile(
+      leading: Icon(icono, color: colorIcono, size: 22),
+      title: Text(
+        texto,
+        style: TextStyle(
+          fontFamily: StyleMateTheme.kFontFamily,
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+          color: colorTexto,
+        ),
+      ),
+      onTap: () {
+        Navigator.of(context).pop();
+        alTocar?.call(garment);
+      },
     );
   }
 
@@ -369,7 +407,7 @@ class _ActionMenuButton extends StatelessWidget {
           constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
           icon: Icon(
             flutter.Icons.more_vert,
-            color: Colors.grey[600],
+            color: StyleMateColors.oldMoneyText,
             size: 18,
           ),
           tooltip: 'Acciones de la prenda',

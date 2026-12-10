@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
 import 'package:stylemate/data/services/profile_service.dart';
 import 'package:stylemate/features/profile/models/profile_data.dart';
+import 'package:stylemate/features/profile/models/profile_preferences.dart';
 import 'package:stylemate/features/profile/view_models/profile_view_model.dart';
 import 'package:stylemate/features/profile/views/profile_edit_screen.dart';
 import 'package:stylemate/features/session/data/session_repository.dart';
@@ -227,6 +228,94 @@ void main() {
 
       expect(vm.status, ProfileLoadStatus.error);
       expect(vm.errorMessage, ProfileViewModel.unexpectedLoadMessage);
+    });
+  });
+
+  group('TASK-189 — Editar perfil Old Money', () {
+    testWidgets(
+      'las 14 bolitas incluyen dorado y plateado y seleccionan varias',
+      (tester) async {
+        final vm = _vm(_Servicio(row: const ProfileRow(nombre: 'Ana')));
+        await _pintarEdit(tester, vm);
+        await tester.pumpAndSettle();
+
+        expect(ProfilePreferenceCatalog.colorIds.length, 14);
+        expect(
+          ProfilePreferenceCatalog.colorIds,
+          containsAll(<String>['dorado', 'plateado']),
+        );
+        for (final id in ProfilePreferenceCatalog.colorIds) {
+          expect(
+            find.byKey(
+              ValueKey<String>('perfil-color-chip-$id'),
+              skipOffstage: false,
+            ),
+            findsOneWidget,
+          );
+        }
+
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('perfil-color-chip-negro')),
+        );
+        await tester.tap(find.byKey(const ValueKey('perfil-color-chip-negro')));
+        await tester.pump();
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('perfil-color-chip-dorado')),
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('perfil-color-chip-dorado')),
+        );
+        await tester.pump();
+
+        expect(vm.draftColores, containsAll(<String>['negro', 'dorado']));
+        expect(find.textContaining('Seleccionados:'), findsOneWidget);
+      },
+    );
+
+    testWidgets('los 6 tonos, el campo libre y el guardado siguen presentes', (
+      tester,
+    ) async {
+      final vm = _vm(_Servicio(row: const ProfileRow(nombre: 'Ana')));
+      await _pintarEdit(tester, vm);
+      await tester.pumpAndSettle();
+
+      for (final id in ProfilePreferenceCatalog.tonoIds) {
+        expect(
+          find.byKey(ValueKey<String>('perfil-tono-$id'), skipOffstage: false),
+          findsOneWidget,
+        );
+      }
+      expect(
+        find.byKey(const ValueKey('perfil-color-escrito')),
+        findsOneWidget,
+      );
+      expect(find.text('Guardar cambios'), findsOneWidget);
+    });
+
+    testWidgets('a 320 dp con fuente ampliada no desborda', (tester) async {
+      final vm = _vm(_Servicio(row: const ProfileRow(nombre: 'Ana')));
+      tester.view.physicalSize = const Size(320, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        vm.dispose();
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: StyleMateTheme.light(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.8)),
+            child: child!,
+          ),
+          home: ProfileEditScreen(viewModel: vm),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
     });
   });
 }

@@ -1,43 +1,47 @@
-// Fotos reales mediante StyleMatePhoto con URLs firmadas.
+// TASK-162: P13 se rediseña como chat «Asistente de estilo».
+// TASK-175: cabecera premium, tarjeta de outfit dinámica y chips rápidos.
+// TASK-179: rediseño Old Money de cabecera, tarjeta, calendario y barra.
+// TASK-198: sin chips rápidos; fecha reconocida del mensaje y «Cambiar» pide
+// otro look real al chat.
 // TASK-009: `flutter.Icons` evita el icono incorrecto de `material_ui`.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' as flutter show Icons;
 import 'package:material_ui/material_ui.dart';
-import 'package:stylemate/core/constants/stylemate_constants.dart';
+import 'package:stylemate/core/theme/stylemate_colors.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
+import 'package:stylemate/core/theme/stylemate_typography.dart';
 import 'package:stylemate/core/widgets/stylemate_button.dart';
-import 'package:stylemate/core/widgets/stylemate_catalog_chip.dart';
-import 'package:stylemate/core/widgets/stylemate_header.dart';
-import 'package:stylemate/core/widgets/stylemate_option_group.dart';
 import 'package:stylemate/core/widgets/stylemate_outfit_flatlay.dart';
 import 'package:stylemate/core/widgets/stylemate_photo.dart';
-import 'package:stylemate/core/widgets/stylemate_select.dart';
-import 'package:stylemate/core/widgets/stylemate_state_chip.dart';
-import 'package:stylemate/core/widgets/stylemate_toggle_row.dart';
-// Scaffold conserva SafeArea y scroll propio.
-import 'package:stylemate/core/widgets/stylemate_fashion_board.dart';
-// Estados de carga usan componentes core en la vista.
-import 'package:stylemate/features/auth/widgets/auth_header.dart';
+import 'package:stylemate/features/outfit/data/chat_memory_service.dart';
+import 'package:stylemate/features/outfit/data/chat_service.dart';
 import 'package:stylemate/features/outfit/engine/outfit_engine.dart'
     show mensajeAnclaNoDisponible;
-import 'package:stylemate/features/outfit/outfit_routes.dart';
-import 'package:stylemate/features/outfit/models/generation_options.dart';
 import 'package:stylemate/features/outfit/models/outfit_resultados_argumentos.dart';
-import 'package:stylemate/features/outfit/models/tipo_calzado.dart';
+import 'package:stylemate/features/outfit/outfit_routes.dart';
 import 'package:stylemate/features/outfit/view_models/outfit_generation_view_model.dart';
+import 'package:stylemate/features/outfit/widgets/asistente_estilo_chat.dart';
+import 'package:stylemate/features/outfit/widgets/chat_outfit_card.dart';
 import 'package:stylemate/features/session/views/private_shell.dart';
 import 'package:stylemate/features/wardrobe/view_models/wardrobe_view_model.dart';
 import 'package:stylemate/features/wardrobe/wardrobe_routes.dart';
 
-/// P18 — asistente «Generar outfit» (RF-301/302/303).
+/// Café oscuro de la referencia: cabecera del calendario y burbuja de usuaria.
+const Color _cafeOscuro = Color(0xFF3E2723);
+
+/// P13/P18 — «Asistente de estilo»: chat para generar outfits.
 ///
-/// Prepara fecha/ocasión/clima y conserva el contexto en memoria. No muestra
-/// tarjetas de ropa, no consulta un motor y no registra uso ni favoritos.
+/// Prepara fecha/clima y conserva el contexto en memoria. La generación con IA
+/// y las cinco propuestas viven en [OutfitGenerationViewModel]; el respaldo
+/// local sigue siendo la pantalla de resultados de siempre.
 class GenerateOutfitScreen extends StatefulWidget {
   const GenerateOutfitScreen({
     super.key,
     required this.viewModel,
     this.onVerEstadoPrenda,
+    this.chatService,
+    this.chatMemory,
+    this.reloj = DateTime.now,
   });
 
   final OutfitGenerationViewModel viewModel;
@@ -46,39 +50,69 @@ class GenerateOutfitScreen extends StatefulWidget {
   /// defecto vuelve a P15 con la ficha y su selector de disponibilidad.
   final VoidCallback? onVerEstadoPrenda;
 
+  /// Puerto del chat inyectable; por defecto [ChatService] con la sesión real.
+  final ChatPort? chatService;
+
+  /// Memoria local inyectable; por defecto [ChatMemoryService].
+  final ChatMemoryService? chatMemory;
+
+  /// Reloj inyectable para reconocer «hoy» y «mañana» de forma determinista en
+  /// las pruebas; en producción es [DateTime.now].
+  final DateTime Function() reloj;
+
   @override
   State<GenerateOutfitScreen> createState() => _GenerateOutfitScreenState();
 }
 
 class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
   bool _cargaIniciada = false;
-
-  /// Evita dos navegaciones a P19 por doble tap en «Generar outfits».
   bool _generando = false;
-
-  /// TASK-157: espera real de la petición al endpoint.
   bool _cargandoPropuestas = false;
+  bool _escribiendo = false;
+  bool _esperandoRespuesta = false;
 
-  /// «Cambiar manualmente» devuelve el foco al primer radio de clima.
-  final FocusNode _climaFocus = FocusNode();
+  /// Sube al borrar la conversación para descartar respuestas en vuelo.
+  int _generacionConversacion = 0;
 
-  /// «Cambiar preferencia» en P19 devuelve el foco al selector de calzado.
-  final FocusNode _calzadoFocus = FocusNode();
+  /// Acción destructiva elegida en la hoja del engranaje.
+  static final Object _accionBorrarHistorial = Object();
+
+  final TextEditingController _textoController = TextEditingController();
+  final ScrollController _scroll = ScrollController();
+  final List<_EntradaChat> _mensajes = <_EntradaChat>[];
+
+  late final ChatPort _chatService;
+  late final ChatMemoryService _chatMemory;
 
   @override
   void initState() {
     super.initState();
+    _chatService = widget.chatService ?? ChatService();
+    _chatMemory = widget.chatMemory ?? ChatMemoryService();
     widget.viewModel.addListener(_onChanged);
     // TASK-016: el inventario puede ser compartido con P11. Solo se pide la
-    // carga si nadie más la inició ya; así no hay dos `listMine` al montar el
-    // `IndexedStack`, pero la ruta independiente de P18 sigue funcionando.
+    // carga si nadie más la inició ya.
     if (!_cargaIniciada &&
         widget.viewModel.estadoArmario == WardrobeStatus.loading &&
         !widget.viewModel.armarioCargado) {
       _cargaIniciada = true;
       widget.viewModel.reintentarCarga();
     }
+    _mensajes.addAll(_bienvenida());
+    _restaurarHistorial();
   }
+
+  /// Bienvenida inicial: se reutiliza al borrar la conversación. Es neutra:
+  /// no inventa ni fija el nombre de la usuaria.
+  List<_EntradaChat> _bienvenida() => const <_EntradaChat>[
+    _EntradaChat(
+      MensajeChat.asistente(
+        'Hola, ¿qué ocasión tienes hoy? Puedo armar un look con tus prendas '
+        'disponibles o planificar tu semana.',
+      ),
+      persistible: false,
+    ),
+  ];
 
   void _onChanged() {
     if (mounted) {
@@ -89,14 +123,13 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
   @override
   void dispose() {
     widget.viewModel.removeListener(_onChanged);
-    _climaFocus.dispose();
-    _calzadoFocus.dispose();
+    _textoController.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
   /// TASK-023/Fase A: si P18 es pestaña del shell, el `InheritedWidget` lo
-  /// devuelve a «Armario» (índice 0) sin apilar rutas ni perder el ViewModel.
-  /// Como ruta apilada, `pop()` sin dato conserva fecha/ocasión/clima/calzado.
+  /// devuelve a «Armario» sin apilar rutas. Como ruta apilada, `pop()`.
   void _volver() {
     final scope = VolverAlArmarioScope.of(context);
     if (scope != null) {
@@ -109,25 +142,372 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
     }
   }
 
-  /// P19 se apila sobre P18. Si pide cambiar la preferencia, se vuelve a
-  /// «Cualquiera» y el foco regresa al selector, sin sustitución silenciosa.
+  void _desplazar() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scroll.hasClients) {
+        return;
+      }
+      _scroll.animateTo(
+        _scroll.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  String _fechaVisible(DateTime fecha) =>
+      '${fecha.day.toString().padLeft(2, '0')}/'
+      '${fecha.month.toString().padLeft(2, '0')}/${fecha.year}';
+
+  /// Fecha civil reconocida en el último mensaje persistible de la usuaria:
+  /// «hoy», «mañana» o el próximo día de la semana mencionado. Si no menciona
+  /// ninguna, es `null` y la tarjeta pide elegir la fecha.
+  DateTime? get _fechaReconocida {
+    for (final entrada in _mensajes.reversed) {
+      if (entrada.persistible &&
+          entrada.mensaje.autor == AutorMensaje.usuaria) {
+        return fechaSugeridaEnTexto(entrada.mensaje.texto, widget.reloj());
+      }
+    }
+    return null;
+  }
+
+  /// «Agendar» de la tarjeta: calendario en español (locale intacto) con el
+  /// tema Old Money y fecha fijada en el ViewModel, que la usa al guardar.
+  /// Parte de la fecha reconocida si aún no se eligió ninguna.
+  Future<void> _elegirFechaDesdeTarjeta() async {
+    final elegida = await showDatePicker(
+      context: context,
+      initialDate: widget.viewModel.fecha ?? _fechaReconocida ?? widget.reloj(),
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2100),
+      locale: const Locale('es'),
+      builder: (contexto, hijo) {
+        if (hijo == null) {
+          return const SizedBox.shrink();
+        }
+        return Theme(
+          data: Theme.of(contexto).copyWith(
+            datePickerTheme: DatePickerThemeData(
+              backgroundColor: StyleMateColors.oldMoneyCream,
+              headerBackgroundColor: _cafeOscuro,
+              headerForegroundColor: StyleMateColors.oldMoneyCream,
+              dividerColor: StyleMateColors.oldMoneyLine,
+              dayForegroundColor: const WidgetStatePropertyAll<Color>(
+                _cafeOscuro,
+              ),
+              dayBackgroundColor: WidgetStateProperty.resolveWith<Color?>(
+                (estados) => estados.contains(WidgetState.selected)
+                    ? StyleMateColors.oldMoneyGold
+                    : null,
+              ),
+              dayOverlayColor: WidgetStatePropertyAll<Color>(
+                StyleMateColors.oldMoneyGold.withValues(alpha: 0.2),
+              ),
+              todayForegroundColor: const WidgetStatePropertyAll<Color>(
+                _cafeOscuro,
+              ),
+              todayBorder: const BorderSide(
+                color: StyleMateColors.oldMoneyGold,
+              ),
+              yearForegroundColor: const WidgetStatePropertyAll<Color>(
+                _cafeOscuro,
+              ),
+              yearBackgroundColor: WidgetStateProperty.resolveWith<Color?>(
+                (estados) => estados.contains(WidgetState.selected)
+                    ? StyleMateColors.oldMoneyGold
+                    : null,
+              ),
+              cancelButtonStyle: TextButton.styleFrom(
+                foregroundColor: _cafeOscuro,
+              ),
+              confirmButtonStyle: TextButton.styleFrom(
+                foregroundColor: StyleMateColors.oldMoneyGold,
+              ),
+            ),
+          ),
+          child: hijo,
+        );
+      },
+    );
+    if (elegida == null || !mounted) {
+      return;
+    }
+    widget.viewModel.setFecha(elegida);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text('Fecha elegida: ${_fechaVisible(elegida)}')),
+      );
+  }
+
+  /// Envía el texto escrito al chat real: guarda el mensaje, muestra la
+  /// burbuja «Escribiendo...» y añade la respuesta. Un fallo se muestra como
+  /// aviso no persistido y nunca borra el mensaje de la usuaria.
+  Future<void> _enviarTexto() => _enviarTextoCon(_textoController.text.trim());
+
+  /// Misma acción para la entrada escrita y para «Cambiar» de la tarjeta.
+  Future<void> _enviarTextoCon(String texto) async {
+    if (texto.isEmpty || _esperandoRespuesta) {
+      return;
+    }
+    final generacion = _generacionConversacion;
+    _textoController.clear();
+    setState(() {
+      _mensajes.add(_EntradaChat(MensajeChat.usuaria(texto)));
+      _esperandoRespuesta = true;
+      _escribiendo = true;
+    });
+    await _persistir();
+    _desplazar();
+    try {
+      final respuesta = await _chatService.responder(_ultimosParaEnviar());
+      if (!mounted || generacion != _generacionConversacion) {
+        return;
+      }
+      setState(() {
+        _escribiendo = false;
+        _esperandoRespuesta = false;
+        _mensajes.add(
+          _EntradaChat(
+            MensajeChat.asistente(respuesta.message),
+            outfitData: respuesta.outfitData,
+          ),
+        );
+      });
+      await _persistir();
+    } on ChatException catch (error) {
+      if (generacion == _generacionConversacion) {
+        _mostrarErrorChat(error.mensaje);
+      }
+    } catch (_) {
+      if (generacion == _generacionConversacion) {
+        _mostrarErrorChat(const ChatErrorServidor().mensaje);
+      }
+    }
+    _desplazar();
+  }
+
+  void _mostrarErrorChat(String texto) {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _escribiendo = false;
+      _esperandoRespuesta = false;
+      _mensajes.add(
+        _EntradaChat(
+          MensajeChat.asistente(texto),
+          esError: true,
+          persistible: false,
+        ),
+      );
+    });
+  }
+
+  /// Mensajes reales de la conversación: sin avisos locales ni errores.
+  /// La tarjeta viaja solo en la memoria local, nunca en la petición.
+  List<ChatMensaje> _mensajesPersistibles() => <ChatMensaje>[
+    for (final entrada in _mensajes)
+      if (entrada.persistible && !entrada.esError)
+        entrada.mensaje.autor == AutorMensaje.usuaria
+            ? ChatMensaje.usuaria(entrada.mensaje.texto)
+            : ChatMensaje.asistente(
+                entrada.mensaje.texto,
+                outfitData: entrada.outfitData,
+              ),
+  ];
+
+  /// Contrato §2: solo viajan los últimos seis mensajes, incluido el recién
+  /// escrito; el servidor vuelve a recortar como defensa en profundidad.
+  List<ChatMensaje> _ultimosParaEnviar() {
+    final mensajes = _mensajesPersistibles();
+    if (mensajes.length <= ChatService.maxMensajesEnviados) {
+      return mensajes;
+    }
+    return mensajes.sublist(mensajes.length - ChatService.maxMensajesEnviados);
+  }
+
+  Future<void> _persistir() =>
+      _chatMemory.guardar(widget.viewModel.uid, _mensajesPersistibles());
+
+  /// Restaura el historial vigente (incluido el outfit de cada respuesta); si
+  /// expiró, la memoria lo borra y queda la bienvenida inicial ya visible.
+  Future<void> _restaurarHistorial() async {
+    final generacion = _generacionConversacion;
+    final guardados = await _chatMemory.cargar(widget.viewModel.uid);
+    if (!mounted ||
+        generacion != _generacionConversacion ||
+        guardados.isEmpty) {
+      return;
+    }
+    setState(() {
+      _mensajes
+        ..clear()
+        ..addAll(
+          guardados.map(
+            (mensaje) => _EntradaChat(
+              mensaje.esUsuaria
+                  ? MensajeChat.usuaria(mensaje.content)
+                  : MensajeChat.asistente(mensaje.content),
+              outfitData: mensaje.outfitData,
+            ),
+          ),
+        );
+    });
+    _desplazar();
+  }
+
+  /// Acción secundaria destructiva de la hoja del engranaje: confirma, borra el
+  /// historial y vuelve a la bienvenida. La retención elegida se conserva.
+  Future<void> _pedirBorrarHistorial() async {
+    final confirmado = await showDialog<bool>(
+      context: context,
+      builder: (contextoDialogo) => AlertDialog(
+        title: const Text('Borrar conversación'),
+        content: const Text(
+          'Se borrará el historial de este chat en este dispositivo. '
+          '¿Quieres continuar?',
+        ),
+        actions: <Widget>[
+          TextButton(
+            key: const ValueKey<String>('chat-borrar-cancelar'),
+            onPressed: () => Navigator.of(contextoDialogo).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            key: const ValueKey<String>('chat-borrar-confirmar'),
+            onPressed: () => Navigator.of(contextoDialogo).pop(true),
+            child: const Text('Borrar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmado != true || !mounted) {
+      return;
+    }
+    await _chatMemory.borrarHistorial(widget.viewModel.uid);
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _generacionConversacion++;
+      _mensajes
+        ..clear()
+        ..addAll(_bienvenida());
+      _textoController.clear();
+      _escribiendo = false;
+      _esperandoRespuesta = false;
+    });
+    _desplazar();
+  }
+
+  String _etiquetaDias(int dias) => dias == 1 ? '1 día' : '$dias días';
+
+  /// Engranaje de la cabecera: retención del historial y borrado de la
+  /// conversación en una misma hoja inferior.
+  Future<void> _abrirRetencionHistorial() async {
+    final uid = widget.viewModel.uid;
+    final actual = await _chatMemory.leerRetencion(uid);
+    if (!mounted) {
+      return;
+    }
+    final elegido = await showModalBottomSheet<Object>(
+      context: context,
+      backgroundColor: StyleMateColors.oldMoneyCream,
+      builder: (contextoHoja) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Text(
+                  'Retención del historial',
+                  style: TextStyle(
+                    fontFamily: StyleMateTypography.fontDisplay,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: StyleMateColors.oldMoneyText,
+                  ),
+                ),
+              ),
+              for (final dias in ChatMemoryService.retencionesDisponibles)
+                RadioListTile<int>(
+                  key: ValueKey<String>('retencion-$dias'),
+                  value: dias,
+                  // ignore: deprecated_member_use
+                  groupValue: actual,
+                  // ignore: deprecated_member_use
+                  onChanged: (valor) => Navigator.of(contextoHoja).pop(valor),
+                  title: Text(_etiquetaDias(dias)),
+                  activeColor: StyleMateColors.oldMoneyGold,
+                ),
+              const Divider(color: StyleMateColors.oldMoneyLine, height: 1),
+              ListTile(
+                key: const ValueKey<String>('chat-borrar-historial'),
+                leading: const Icon(
+                  flutter.Icons.delete_outline,
+                  color: StyleMateColors.oldMoneyText,
+                ),
+                title: const Text(
+                  'Borrar historial',
+                  style: TextStyle(color: StyleMateColors.oldMoneyText),
+                ),
+                subtitle: const Text(
+                  'Borra esta conversación de este dispositivo.',
+                  style: TextStyle(color: StyleMateColors.oldMoneyMuted),
+                ),
+                onTap: () =>
+                    Navigator.of(contextoHoja).pop(_accionBorrarHistorial),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (elegido == null || !mounted) {
+      return;
+    }
+    if (identical(elegido, _accionBorrarHistorial)) {
+      await _pedirBorrarHistorial();
+      return;
+    }
+    final dias = elegido as int;
+    await _chatMemory.guardarRetencion(uid, dias);
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Historial configurado para ${_etiquetaDias(dias)}'),
+        ),
+      );
+  }
+
+  /// Ejecuta la generación con IA (TASK-157) usando la fecha actual si aún no
+  /// se eligió una, y degrada al motor local con aviso si el backend falla.
+  ///
+  /// TASK-198 retiró el chip «Generar outfit»; se conserva el flujo aceptado en
+  /// TASK-157 y su visor hasta que ORQ decida otra entrada o su retirada.
+  // ignore: unused_element
   Future<void> _generar() async {
     if (_generando || widget.viewModel.anclaNoDisponible) {
       return;
     }
+    if (widget.viewModel.fecha == null) {
+      widget.viewModel.setFecha(DateTime.now());
+    }
     _generando = true;
     setState(() => _cargandoPropuestas = true);
     try {
-      // TASK-016 (corrección): el inventario pudo recargarse al volver a la
-      // pestaña. Se resincroniza aquí y el contexto se construye DESPUÉS, con
-      // las elegibles vigentes. Fecha/clima/calzado no se tocan; si no hay
-      // calzado del tipo elegido, el motor responde sinCoincidencias.
       await widget.viewModel.sincronizarInventario();
       if (!mounted) {
         return;
       }
-      // TASK-157: primero el endpoint; si responde, las cinco propuestas se
-      // recorren en local. Si falla, se avisa y sigue el motor local de P19.
       final remoto = await widget.viewModel.generarPropuestasRemotas();
       if (!mounted) {
         return;
@@ -154,14 +534,20 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
       if (!mounted || accion != 'cambiarPreferencia') {
         return;
       }
-      widget.viewModel.setTipoCalzado(TipoCalzadoOptions.cualquieraId);
-      _calzadoFocus.requestFocus();
+      _agregarMensajeAsistente(
+        'Puedes ajustar el tipo de calzado en la pantalla de propuestas.',
+      );
     } finally {
       _generando = false;
       if (mounted && _cargandoPropuestas) {
         setState(() => _cargandoPropuestas = false);
       }
     }
+  }
+
+  void _agregarMensajeAsistente(String texto) {
+    setState(() => _mensajes.add(_EntradaChat(MensajeChat.asistente(texto))));
+    _desplazar();
   }
 
   /// TASK-157: visor de las cinco propuestas con avance local.
@@ -172,8 +558,7 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
     builder: (_) => _PropuestasRemotasSheet(viewModel: widget.viewModel),
   );
 
-  /// RF-318: vuelve a la ficha P15 sin cambiar la disponibilidad ni generar
-  /// un outfit que omita la prenda principal.
+  /// RF-318: vuelve a la ficha P15 sin cambiar la disponibilidad.
   void _verEstadoPrenda() {
     final accion = widget.onVerEstadoPrenda;
     if (accion != null) {
@@ -188,101 +573,173 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
         .pushNamed(WardrobeRoutes.garmentDetail, arguments: ancla);
   }
 
-  Future<void> _elegirFecha() async {
-    final actual = widget.viewModel.fecha;
-    // Rango amplio: no se imponen límites de fecha inventados por producto.
-    final elegida = await showDatePicker(
-      context: context,
-      initialDate: actual ?? DateTime.now(),
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2100),
-      locale: const Locale('es'),
-    );
-    if (elegida != null && mounted) {
-      widget.viewModel.setFecha(elegida);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final viewModel = widget.viewModel;
-    // TASK-032/P18: como pestaña del shell no hay flecha: la navegación entre
-    // pestañas la hace la NavigationBar. Como ruta apilada sí se muestra con
-    // la alineación común de M1–M3 y la etiqueta «Volver».
-    final enPestana = VolverAlArmarioScope.of(context) != null;
+    final ancla = viewModel.ancla;
     return Scaffold(
-      backgroundColor: StyleMateTheme.complementary,
+      backgroundColor: StyleMateColors.oldMoneyBackground,
       body: SafeArea(
-        child: Center(
-          // TASK-046: ancho máximo; a 320 dp no desborda.
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: StyleMateConstants.appMaxWidth.toDouble(),
-            ),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(8, 16, 16, 32),
-              // Los controles táctiles miden al menos 48×48 en Android.
-              child: Theme(
-                data: Theme.of(
-                  context,
-                ).copyWith(materialTapTargetSize: MaterialTapTargetSize.padded),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (!enPestana)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Semantics(
-                          button: true,
-                          label: 'Volver',
-                          excludeSemantics: true,
-                          child: SizedBox(
-                            width: 48,
-                            height: 48,
-                            child: IconButton(
-                              key: const ValueKey('volver-generar-outfit'),
-                              tooltip: 'Volver',
-                              icon: const Icon(
-                                flutter.Icons.arrow_back,
-                                color: StyleMateTheme.primary,
-                              ),
-                              onPressed: _volver,
-                            ),
-                          ),
-                        ),
-                      ),
-                    Padding(
-                      padding: const EdgeInsets.only(left: 16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const SizedBox(height: 4),
-                          const StyleMateHeader(
-                            kicker: 'Outfits',
-                            title: 'Generar outfit',
-                            subtitle: 'Elige la ocasión y el clima. La fecha es opcional.',
-                          ),
-                          const SizedBox(height: 20),
-                          if (viewModel.ancla != null) ...[
-                            _franjaAncla(viewModel),
-                            const SizedBox(height: 16),
-                          ],
-                          if (viewModel.anclaNoDisponible)
-                            _avisoAnclaNoDisponible()
-                          else ...[
-                            _avisoClima(),
-                            const SizedBox(height: 16),
-                            if (viewModel.mostrarEstadoMotor)
-                              _estadoInformative(viewModel)
-                            else
-                              _formulario(viewModel),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            _cabecera(),
+            if (ancla != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: _franjaAncla(viewModel),
               ),
+            if (viewModel.anclaNoDisponible)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: _avisoAnclaNoDisponible(),
+              ),
+            Expanded(child: _chat()),
+            _zonaInferior(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _cabecera() {
+    return Container(
+      color: StyleMateColors.oldMoneyBackground,
+      padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: <Widget>[
+          IconButton(
+            key: const ValueKey<String>('volver-generar-outfit'),
+            tooltip: 'Volver',
+            onPressed: _volver,
+            icon: const Icon(
+              flutter.Icons.arrow_back,
+              color: StyleMateColors.oldMoneyText,
+            ),
+          ),
+          IconButton(
+            key: const ValueKey<String>('chat-retencion'),
+            tooltip: 'Ajustes del chat',
+            onPressed: _abrirRetencionHistorial,
+            icon: const Icon(
+              flutter.Icons.settings_outlined,
+              color: StyleMateColors.oldMoneyText,
+            ),
+          ),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: const <Widget>[
+                Text(
+                  'SM',
+                  key: ValueKey<String>('chat-monograma'),
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontFamily: StyleMateTypography.fontDisplay,
+                    fontSize: 26,
+                    height: 1,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1.2,
+                    color: StyleMateColors.oldMoneyGold,
+                  ),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  'Estilista IA',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: StyleMateTypography.fontDisplay,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: StyleMateColors.oldMoneyText,
+                  ),
+                ),
+                SizedBox(height: 1),
+                Text(
+                  'Atelier personal',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    letterSpacing: 1.4,
+                    fontWeight: FontWeight.w500,
+                    color: StyleMateColors.oldMoneyMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Simetría con los dos IconButton de la izquierda para centrar «SM».
+          const SizedBox(width: 96),
+        ],
+      ),
+    );
+  }
+
+  Widget _chat() {
+    return Container(
+      color: StyleMateColors.oldMoneyBackground,
+      child: SingleChildScrollView(
+        key: const ValueKey<String>('chat-mensajes'),
+        controller: _scroll,
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            for (final entrada in _mensajes) ...<Widget>[
+              if (entrada.esError)
+                _burbujaError(entrada.mensaje.texto)
+              else
+                _Burbuja(mensaje: entrada.mensaje),
+              if (entrada.outfitData != null)
+                ChatOutfitCard(
+                  outfit: entrada.outfitData!,
+                  armario: widget.viewModel.wardrobe.garments,
+                  temperatura: widget.viewModel.temperaturaConsultada,
+                  fechaReconocida: _fechaReconocida,
+                  onElegirFecha: _elegirFechaDesdeTarjeta,
+                  onCambiar: () {
+                    _enviarTextoCon('Otro look');
+                  },
+                ),
+            ],
+            if (_escribiendo)
+              const _Burbuja(
+                key: ValueKey<String>('chat-escribiendo'),
+                mensaje: MensajeChat.asistente('Escribiendo...'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Aviso de error del chat: burbuja honesta que no se persiste ni se envía.
+  Widget _burbujaError(String texto) {
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: 'Aviso del asistente: $texto',
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 280),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: StyleMateTheme.error,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: StyleMateTheme.colorOnError.withValues(alpha: 0.4),
+            ),
+          ),
+          child: Text(
+            texto,
+            style: const TextStyle(
+              fontSize: 14,
+              height: 1.45,
+              color: StyleMateTheme.contrast,
             ),
           ),
         ),
@@ -290,17 +747,15 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
     );
   }
 
-  /// RF-317: franja fija, sin control para quitarla. La foto se resuelve desde
-  /// el `Garment` recibido; nunca se guarda en la propuesta ni se inventa.
   Widget _franjaAncla(OutfitGenerationViewModel viewModel) {
     final foto = viewModel.fotoAncla;
+    final etiqueta = viewModel.etiquetaAncla ?? 'tu prenda';
     return Semantics(
       container: true,
-      label:
-          'Prenda fija. Combinando con: ${viewModel.etiquetaAncla ?? 'tu prenda'}',
+      label: 'Prenda fija. Combinando con: $etiqueta',
       child: Container(
         key: const ValueKey<String>('franja-ancla'),
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: StyleMateTheme.secondary,
           borderRadius: BorderRadius.circular(14),
@@ -309,48 +764,28 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
           ),
         ),
         child: Row(
-          children: [
+          children: <Widget>[
             ClipRRect(
               borderRadius: BorderRadius.circular(10),
               child: SizedBox(
-                width: 56,
-                height: 56,
+                width: 48,
+                height: 48,
                 child: StyleMatePhoto(
                   imageUrl: foto,
-                  semanticLabel:
-                      'Foto propia de ${viewModel.etiquetaAncla ?? 'tu prenda'}',
-                  cacheWidth: 112,
+                  semanticLabel: 'Foto propia de $etiqueta',
+                  cacheWidth: 96,
                 ),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Prenda fija',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: StyleMateTheme.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Combinando con: ${viewModel.etiquetaAncla ?? 'tu prenda'}',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: StyleMateTheme.contrast,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Estarán en todas las propuestas. No se puede quitar de esta búsqueda.',
-                    style: TextStyle(fontSize: 11, color: StyleMateTheme.muted),
-                  ),
-                ],
+              child: Text(
+                'Combinando con: $etiqueta',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: StyleMateTheme.contrast,
+                ),
               ),
             ),
           ],
@@ -359,15 +794,13 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
     );
   }
 
-  /// RF-318: aviso legible y única acción posible; no se genera ningún outfit
-  /// sin el ancla y no se cambia su disponibilidad automáticamente.
   Widget _avisoAnclaNoDisponible() {
     return Semantics(
       liveRegion: true,
       container: true,
       child: Container(
         key: const ValueKey<String>('aviso-ancla-no-disponible'),
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: StyleMateTheme.secondary,
           borderRadius: BorderRadius.circular(14),
@@ -377,29 +810,28 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+          children: <Widget>[
             const Text(
               mensajeAnclaNoDisponible,
               style: TextStyle(
-                fontSize: 15,
+                fontSize: 13,
                 fontWeight: FontWeight.w600,
                 color: StyleMateTheme.contrast,
                 height: 1.4,
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             SizedBox(
-              height: StyleMateConstants.buttonHeight,
-              child: StyleMateButton(
-                key: const ValueKey('ver-estado-prenda'),
-                label: 'Ver estado de la prenda',
+              height: 48,
+              child: OutlinedButton(
+                key: const ValueKey<String>('ver-estado-prenda'),
                 onPressed: _verEstadoPrenda,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: StyleMateTheme.contrast,
+                  side: const BorderSide(color: StyleMateTheme.primary),
+                ),
+                child: const Text('Ver estado de la prenda'),
               ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'No cambiamos su estado automáticamente y no generamos un outfit sin ella.',
-              style: TextStyle(fontSize: 12, color: StyleMateTheme.muted),
             ),
           ],
         ),
@@ -407,697 +839,160 @@ class _GenerateOutfitScreenState extends State<GenerateOutfitScreen> {
     );
   }
 
-  Widget _avisoClima() {
+  Widget _zonaInferior() {
     return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: StyleMateTheme.secondary,
-        borderRadius: BorderRadius.circular(14),
-        border: const Border(
-          left: BorderSide(color: StyleMateTheme.primary, width: 4),
-        ),
-      ),
-      child: Text.rich(
-        TextSpan(
-          children: [
-            const TextSpan(
-              text: 'El clima lo eliges tú. ',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: StyleMateTheme.contrast,
-              ),
-            ),
-            const TextSpan(
-              text: 'Puedes pedir una sugerencia con tu ubicación; siempre decides tú. No usamos cámara ni fotos personales.',
-              style: TextStyle(
-                fontSize: 13,
-                color: StyleMateTheme.contrast,
-                height: 1.4,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _formulario(OutfitGenerationViewModel viewModel) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _Tarjeta(
-          titulo: 'Fecha',
-          obligatorio: false,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Semantics(
-                label: '¿Para qué día es? Fecha opcional',
-                child: SizedBox(
-                  height: 48,
-                  child: OutlinedButton.icon(
-                    onPressed: _elegirFecha,
-                    icon: const Icon(Icons.calendar_today, size: 18),
-                    label: Text(
-                      viewModel.fecha == null
-                          ? 'Elegir fecha'
-                          : _fechaVisible(viewModel.fecha),
+      color: StyleMateColors.oldMoneyBackground,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (_cargandoPropuestas) ...[
+            Semantics(
+              liveRegion: true,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: const <Widget>[
+                  SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Creando los mejores looks para ti...',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: StyleMateTheme.muted,
+                      ),
                     ),
                   ),
-                ),
+                ],
               ),
-              const SizedBox(height: 8),
-              const Text(
-                'Si la eliges, aparecerá en el resumen de tu selección. No es obligatoria para continuar.',
-                style: TextStyle(fontSize: 12, color: StyleMateTheme.muted),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        _grupoOpcionesConPie(
-          titulo: 'Clima',
-          grupo: 'Clima',
-          opciones: GenerationOptions.climas
-              .map(
-                (o) => StyleMateOption(
-                  id: o.id,
-                  label: o.etiqueta,
-                  semanticLabel: 'Clima: ${o.etiqueta}',
-                ),
-              )
-              .toList(growable: false),
-          seleccion: viewModel.clima,
-          onSeleccionar: viewModel.setClima,
-          primerFoco: _climaFocus,
-          pie: _sugerenciaClima(viewModel),
-        ),
-        const SizedBox(height: 16),
-        _tarjetaAccesorios(viewModel),
-        const SizedBox(height: 16),
-        _tarjetaCartera(viewModel),
-        const SizedBox(height: 16),
-        _tarjetaChaqueta(viewModel),
-        const SizedBox(height: 16),
-        _tarjetaMaquillaje(viewModel),
-        const SizedBox(height: 20),
-        StyleMateButton(
-          label: 'Generar look',
-          onPressed: viewModel.puedeContinuar ? viewModel.buscarOpciones : null,
-          icon: Icons.auto_awesome,
-          expand: true,
-        ),
-        const SizedBox(height: 8),
-        Semantics(
-          liveRegion: true,
-          child: Text(
-            viewModel.puedeContinuar
-                ? 'Listo: puedes buscar opciones con tu selección.'
-                : 'Elige un clima para continuar.',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 12, color: StyleMateTheme.muted),
-          ),
-        ),
-        _estadoLista(viewModel),
-      ],
-    );
-  }
-
-  /// Pie de la tarjeta «Clima»: permiso bajo demanda, estados y atribución.
-  Widget _sugerenciaClima(OutfitGenerationViewModel viewModel) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 6),
-        SizedBox(
-          height: 48,
-          child: OutlinedButton.icon(
-            key: const ValueKey('usar-mi-ubicacion'),
-            onPressed: viewModel.estadoClima == EstadoClima.consultando
-                ? null
-                : viewModel.sugerirClimaPorUbicacion,
-            icon: const Icon(Icons.location_on_outlined, size: 18),
-            label: const Text('Usar mi ubicación'),
-          ),
-        ),
-        if (viewModel.mensajeClima.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              viewModel.mensajeClima,
-              style: const TextStyle(fontSize: 12, color: StyleMateTheme.muted),
-            ),
-          ),
-        ],
-        if (viewModel.estadoClima == EstadoClima.sugerido ||
-            viewModel.estadoClima == EstadoClima.manual) ...[
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (viewModel.puedeConfirmarSugerencia)
-                SizedBox(
-                  height: 48,
-                  child: FilledButton(
-                    key: const ValueKey('confirmar-clima'),
-                    onPressed: viewModel.confirmarSugerencia,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: StyleMateTheme.contrast,
-                    ),
-                    child: const Text('Confirmar'),
-                  ),
-                ),
-              SizedBox(
-                height: 48,
-                child: TextButton(
-                  key: const ValueKey('cambiar-manualmente'),
-                  onPressed: () {
-                    viewModel.cambiarManualmente();
-                    FocusScope.of(context).requestFocus(_climaFocus);
-                  },
-                  child: const Text('Cambiar manualmente'),
-                ),
-              ),
-            ],
-          ),
-        ],
-        const SizedBox(height: 6),
-        const Text(
-          'Datos: Open-Meteo',
-          style: TextStyle(fontSize: 11, color: StyleMateTheme.muted),
-        ),
-      ],
-    );
-  }
-
-  /// RF-404: opciones cerradas del tope de accesorios. Uno es el default
-  /// conservador; la usuaria puede pedir hasta tres de roles distintos.
-  static const List<GenerationOption> _opcionesMaxAccesorios =
-      <GenerationOption>[
-        GenerationOption(id: '1', etiqueta: 'Uno'),
-        GenerationOption(id: '2', etiqueta: 'Dos'),
-        GenerationOption(id: '3', etiqueta: 'Tres'),
-      ];
-
-  static int _valorMaxAccesorios(String id) => int.tryParse(id) ?? 1;
-
-  Widget _tarjetaAccesorios(OutfitGenerationViewModel viewModel) {
-    return _Tarjeta(
-      titulo: 'Accesorios',
-      obligatorio: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          StyleMateToggleRow(
-            titulo: 'Incluir accesorios',
-            valor: viewModel.incluirAccesorios,
-            onChanged: viewModel.setIncluirAccesorios,
-          ),
-          if (viewModel.incluirAccesorios) ...[
-            const SizedBox(height: 8),
-            const Text(
-              '¿Cuántos quieres como máximo?',
-              style: TextStyle(fontSize: 12, color: StyleMateTheme.muted),
             ),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final opcion in _opcionesMaxAccesorios)
-                  StyleMateCatalogChip(
-                    value: 'accesorios-max-${opcion.id}',
-                    label: opcion.etiqueta,
-                    selected:
-                        viewModel.maxAccesorios ==
-                        _valorMaxAccesorios(opcion.id),
-                    onSelected: (_) => viewModel.setMaxAccesorios(
-                      _valorMaxAccesorios(opcion.id),
-                    ),
-                  ),
-              ],
-            ),
-            if (viewModel.incluirAccesorios &&
-                viewModel.accesoriosElegibles.isEmpty)
-              const Padding(
-                padding: EdgeInsets.only(top: 6),
-                child: Text(
-                  'Aún no tienes accesorios en tu armario. Puedes agregarlos después.',
-                  style: TextStyle(fontSize: 12, color: StyleMateTheme.muted),
-                ),
-              ),
           ],
+          _barraEscribir(),
         ],
       ),
     );
   }
 
-  Widget _tarjetaCartera(OutfitGenerationViewModel viewModel) {
-    // DIS (TASK-033): texto nuevo propuesto, sujeto a revisión visual. Solo
-    // aparece si el tipo elegido dejó de tener carteras elegibles; el selector
-    // sigue ofreciendo «Cualquiera» y no se inventa ninguna pieza.
-    final tipoElegido = viewModel.tipoCartera;
-    final tiposReales = viewModel.tiposCartera;
-    final tipoDisponible = tiposReales.any(
-      (opcion) => opcion.id == tipoElegido,
+  Widget _barraEscribir() {
+    final borde = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(24),
+      borderSide: const BorderSide(color: StyleMateColors.oldMoneyGold),
     );
-    final sinCarterasDeTipo =
-        viewModel.incluirCartera &&
-        viewModel.carterasElegibles.isNotEmpty &&
-        tipoElegido != null &&
-        !tipoDisponible;
-    return _Tarjeta(
-      titulo: 'Cartera',
-      obligatorio: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          StyleMateToggleRow(
-            titulo: 'Incluir cartera',
-            valor: viewModel.incluirCartera,
-            onChanged: viewModel.setIncluirCartera,
-          ),
-          if (viewModel.incluirCartera && viewModel.carterasElegibles.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(top: 6),
-              child: Text(
-                'Aún no tienes carteras en tu armario. Puedes agregarlas después.',
-                style: TextStyle(fontSize: 12, color: StyleMateTheme.muted),
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: TextField(
+            key: const ValueKey<String>('chat-entrada'),
+            controller: _textoController,
+            textInputAction: TextInputAction.send,
+            onSubmitted: (_) => _enviarTexto(),
+            decoration: InputDecoration(
+              hintText: 'Pregúntale a tu estilista...',
+              hintStyle: const TextStyle(color: StyleMateColors.oldMoneyMuted),
+              isDense: true,
+              filled: true,
+              fillColor: Colors.white,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 12,
               ),
-            )
-          // Sin tipos reales en el inventario, el desplegable solo tendría
-          // «Cualquiera»: no aporta opción útil y se oculta. El interruptor
-          // independiente permanece visible (RF-306).
-          else if (viewModel.incluirCartera && tiposReales.isNotEmpty)
-            StyleMateSelect(
-              value: tipoDisponible ? tipoElegido : null,
-              items: <StyleMateSelectOption>[
-                const StyleMateSelectOption(id: '', label: 'Cualquiera'),
-                for (final opcion in tiposReales)
-                  StyleMateSelectOption(id: opcion.id, label: opcion.etiqueta),
-              ],
-              label: 'Tipo de cartera (opcional)',
-              hint: 'Tipo de cartera',
-              onChanged: viewModel.setTipoCartera,
-            ),
-          if (sinCarterasDeTipo)
-            const Padding(
-              padding: EdgeInsets.only(top: 6),
-              child: Text(
-                'No hay carteras de ese tipo disponibles. Prueba con Cualquiera.',
-                key: ValueKey<String>('sin-carteras-de-tipo'),
-                style: TextStyle(fontSize: 12, color: StyleMateTheme.muted),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  /// TASK-040: opciones cerradas de la compuerta tri-state. `null` es el
-  /// valor por defecto y conserva el comportamiento RF-308 actual; el motor no
-  /// cambia en esta fase (F4).
-  static const List<GenerationOption> _opcionesChaqueta = <GenerationOption>[
-    GenerationOption(id: 'auto', etiqueta: 'Según el clima'),
-    GenerationOption(id: 'si', etiqueta: 'Sí, si tengo'),
-    GenerationOption(id: 'no', etiqueta: 'No'),
-  ];
-
-  static bool? _valorChaqueta(String id) => switch (id) {
-    'si' => true,
-    'no' => false,
-    _ => null,
-  };
-
-  static String _idChaqueta(bool? valor) => valor == true
-      ? 'si'
-      : valor == false
-      ? 'no'
-      : 'auto';
-
-  static String _etiquetaChaqueta(bool? valor) => _opcionesChaqueta
-      .where((opcion) => opcion.id == _idChaqueta(valor))
-      .map((opcion) => opcion.etiqueta)
-      .first;
-
-  Widget _tarjetaChaqueta(OutfitGenerationViewModel viewModel) {
-    final seleccion = _idChaqueta(viewModel.incluirChaqueta);
-    return _Tarjeta(
-      titulo: 'Chaqueta',
-      obligatorio: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final opcion in _opcionesChaqueta)
-                StyleMateCatalogChip(
-                  value: 'chaqueta-opcion-${opcion.id}',
-                  label: opcion.etiqueta,
-                  semanticsLabel: 'Chaqueta: ${opcion.etiqueta}',
-                  selected: seleccion == opcion.id,
-                  onSelected: (_) =>
-                      viewModel.setIncluirChaqueta(_valorChaqueta(opcion.id)),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            '«Según el clima» conserva el comportamiento actual. Si eliges '
-            '«Sí, si tengo», solo se incluye una chaqueta real y compatible '
-            'con tu selección.',
-            style: TextStyle(fontSize: 12, color: StyleMateTheme.muted),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// TASK-051/RF-505: mejora opcional e independiente. Nace desactivada y no
-  /// cambia accesorio, cartera, chaqueta, clima ni la generación local.
-  Widget _tarjetaMaquillaje(OutfitGenerationViewModel viewModel) {
-    return _Tarjeta(
-      titulo: 'Maquillaje',
-      obligatorio: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          StyleMateToggleRow(
-            key: const ValueKey('incluir-maquillaje'),
-            titulo: 'Incluir sugerencia de maquillaje',
-            ayuda: 'Opcional. Tu outfit se genera igual sin esta sugerencia.',
-            valor: viewModel.incluirMaquillaje,
-            onChanged: viewModel.setIncluirMaquillaje,
-          ),
-          if (viewModel.incluirMaquillaje) ...[
-            const SizedBox(height: 8),
-            StyleMateToggleRow(
-              titulo: 'Usar mis productos de maquillaje',
-              ayuda:
-                  'Si los tienes registrados, la sugerencia se elige entre '
-                  'ellos. Si no, se muestra una guía cromática general.',
-              valor: viewModel.usarMaquillajePropio,
-              onChanged: viewModel.setUsarMaquillajePropio,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _estadoLista(OutfitGenerationViewModel viewModel) {
-    if (viewModel.estadoArmario == WardrobeStatus.loading) {
-      return const Padding(
-        padding: EdgeInsets.only(top: 12),
-        child: Text(
-          'Preparando tu selección…',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 12, color: StyleMateTheme.muted),
-        ),
-      );
-    }
-    if (viewModel.estadoArmario == WardrobeStatus.error) {
-      // TASK-032: un solo error, una sola acción y paleta blanco/morado/
-      // lavanda; el error nunca se pinta de rojo.
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 8),
-          Semantics(
-            liveRegion: true,
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: StyleMateTheme.secondary,
-                borderRadius: BorderRadius.circular(14),
-                border: const Border(
-                  left: BorderSide(color: StyleMateTheme.primary, width: 4),
+              border: borde,
+              enabledBorder: borde,
+              focusedBorder: borde.copyWith(
+                borderSide: const BorderSide(
+                  color: StyleMateColors.oldMoneyGold,
+                  width: 1.5,
                 ),
               ),
-              child: const Text(
-                'No pudimos preparar tu selección. Revisa tu conexión e inténtalo de nuevo.',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: StyleMateTheme.contrast,
-                  height: 1.4,
+              suffixIcon: IconButton(
+                key: const ValueKey<String>('chat-microfono'),
+                tooltip: 'Dictar',
+                onPressed: () {},
+                icon: const Icon(
+                  flutter.Icons.mic,
+                  color: StyleMateColors.oldMoneyText,
                 ),
               ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 48,
-            child: OutlinedButton(
-              key: const ValueKey('reintentar-carga-armario'),
-              onPressed: viewModel.reintentarCarga,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: StyleMateTheme.contrast,
-                side: const BorderSide(color: StyleMateTheme.primary),
-              ),
-              child: const Text('Reintentar'),
-            ),
-          ),
-        ],
-      );
-    }
-    return const SizedBox.shrink();
-  }
-
-  Widget _estadoInformative(OutfitGenerationViewModel viewModel) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _Tarjeta(
-          titulo: 'Tu selección',
-          mostrarEtiqueta: false,
-          child: Column(
-            children: [
-              _fila('Fecha', _fechaVisible(viewModel.fecha)),
-              _fila(
-                'Clima',
-                GenerationOptions.etiquetaClima(viewModel.clima ?? ''),
-              ),
-              _fila(
-                'Accesorios',
-                viewModel.incluirAccesorios ? 'Incluidos' : 'No incluidos',
-              ),
-              _fila(
-                'Cartera',
-                viewModel.incluirCartera ? 'Incluida' : 'No incluida',
-              ),
-              _fila('Chaqueta', _etiquetaChaqueta(viewModel.incluirChaqueta)),
-              _fila('Tipo de calzado', viewModel.etiquetaTipoCalzado),
-              if (viewModel.incluirCartera &&
-                  viewModel.etiquetaTipoCartera.isNotEmpty)
-                _fila('Tipo de cartera', viewModel.etiquetaTipoCartera),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        _grupoOpciones(
-          titulo: 'Tipo de calzado',
-          grupo: 'Calzado',
-          opciones: TipoCalzadoOptions.opciones
-              .map(
-                (o) => StyleMateOption(
-                  id: o.id,
-                  label: o.etiqueta,
-                  semanticLabel: 'Calzado: ${o.etiqueta}',
-                ),
-              )
-              .toList(growable: false),
-          seleccion: viewModel.tipoCalzado ?? TipoCalzadoOptions.cualquieraId,
-          onSeleccionar: viewModel.setTipoCalzado,
-          primerFoco: _calzadoFocus,
-          pie: const Padding(
-            padding: EdgeInsets.only(top: 8),
-            child: Text(
-              'Si no hay calzado de ese tipo, te avisaremos para que cambies la preferencia. Sin sustituciones.',
-              style: TextStyle(fontSize: 12, color: StyleMateTheme.muted),
             ),
           ),
         ),
-        if (_cargandoPropuestas) ...[
-          const SizedBox(height: 12),
-          Semantics(
-            liveRegion: true,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: const <Widget>[
-                SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-                SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    'Creando los mejores looks para ti...',
-                    style: TextStyle(fontSize: 12, color: StyleMateTheme.muted),
-                  ),
-                ),
-              ],
+        const SizedBox(width: 8),
+        Material(
+          color: StyleMateColors.oldMoneyGold,
+          shape: const CircleBorder(),
+          child: IconButton(
+            key: const ValueKey<String>('chat-enviar'),
+            tooltip: 'Enviar',
+            onPressed: _enviarTexto,
+            icon: const Icon(
+              flutter.Icons.arrow_upward,
+              color: StyleMateColors.oldMoneyText,
             ),
           ),
-        ],
-        const SizedBox(height: 20),
-        StyleMateButton(
-          label: 'Generar look',
-          onPressed: viewModel.puedeContinuar ? _generar : null,
-          icon: Icons.auto_awesome,
-          expand: true,
-        ),
-        const SizedBox(height: 12),
-        StyleMateButton(
-          label: 'Editar selección',
-          onPressed: viewModel.editarSeleccion,
-          variant: StyleMateButtonType.secondary,
-          expand: true,
         ),
       ],
-    );
-  }
-
-  Widget _fila(String etiqueta, String valor) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Flexible(
-            flex: 2,
-            child: Text(
-              etiqueta,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: StyleMateTheme.contrast,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            flex: 3,
-            child: Text(
-              valor,
-              textAlign: TextAlign.right,
-              style: const TextStyle(
-                fontSize: 13,
-                color: StyleMateTheme.contrast,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  static String _fechaVisible(DateTime? fecha) {
-    if (fecha == null) {
-      return 'No indicada';
-    }
-    final anio = fecha.year.toString().padLeft(4, '0');
-    final mes = fecha.month.toString().padLeft(2, '0');
-    final dia = fecha.day.toString().padLeft(2, '0');
-    return '$dia/$mes/$anio';
-  }
-
-  /// Grupo de opciones de selección única reutilizable (ocasión, clima,
-  /// calzado) con pie opcional.
-  Widget _grupoOpciones({
-    required String titulo,
-    required String grupo,
-    required List<StyleMateOption> opciones,
-    required String? seleccion,
-    required ValueChanged<String> onSeleccionar,
-    FocusNode? primerFoco,
-    Widget? pie,
-  }) => _grupoOpcionesConPie(
-    titulo: titulo,
-    grupo: grupo,
-    opciones: opciones,
-    seleccion: seleccion,
-    onSeleccionar: onSeleccionar,
-    primerFoco: primerFoco,
-    pie: pie,
-  );
-
-  Widget _grupoOpcionesConPie({
-    required String titulo,
-    required String grupo,
-    required List<StyleMateOption> opciones,
-    required String? seleccion,
-    required ValueChanged<String> onSeleccionar,
-    FocusNode? primerFoco,
-    Widget? pie,
-  }) {
-    return StyleMateOptionGroup(
-      titulo: titulo,
-      grupo: grupo,
-      opciones: opciones,
-      seleccion: seleccion,
-      onSeleccionar: onSeleccionar,
-      primerFoco: primerFoco,
-      pie: pie,
     );
   }
 }
 
-/// Tarjeta reutilizable de la plantilla P18 (misma paleta y border radius).
-class _Tarjeta extends StatelessWidget {
-  const _Tarjeta({
-    required this.titulo,
-    required this.child,
-    this.obligatorio = true,
-    this.mostrarEtiqueta = true,
-  });
+/// Burbuja del chat: asistente crema con borde dorado a la izquierda y
+/// usuaria café oscuro con texto crema a la derecha.
+///
+/// Se conserva una etiqueta semántica por mensaje.
+class _Burbuja extends StatelessWidget {
+  const _Burbuja({super.key, required this.mensaje});
 
-  final String titulo;
-  final Widget child;
-  final bool obligatorio;
-  final bool mostrarEtiqueta;
+  /// Café oscuro exacto de las burbujas de la usuaria.
+  static const Color fondoUsuaria = _cafeOscuro;
+
+  final MensajeChat mensaje;
 
   @override
   Widget build(BuildContext context) {
-    return StyleMateFashionBoard(
-      padding: const EdgeInsets.all(12),
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    titulo,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                      color: StyleMateTheme.contrast,
-                    ),
-                  ),
-                ),
-                if (mostrarEtiqueta) ...[
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: StyleMateStateChip(
-                      label: obligatorio ? 'Obligatorio' : 'Opcional',
-                      selected: obligatorio,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            const SizedBox(height: 12),
-            child,
-          ],
+    final esAsistente = mensaje.autor == AutorMensaje.asistente;
+    final texto = Text(
+      mensaje.texto,
+      style: TextStyle(
+        fontSize: 14,
+        height: 1.45,
+        color: esAsistente
+            ? StyleMateColors.oldMoneyText
+            : StyleMateColors.oldMoneyCream,
+      ),
+    );
+    final contenido = Container(
+      constraints: const BoxConstraints(maxWidth: 280),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: esAsistente ? StyleMateColors.oldMoneyCream : fondoUsuaria,
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(esAsistente ? 4 : 16),
+          topRight: Radius.circular(esAsistente ? 16 : 4),
+          bottomLeft: const Radius.circular(16),
+          bottomRight: const Radius.circular(16),
         ),
-      ],
+        border: esAsistente
+            ? Border.all(color: StyleMateColors.oldMoneyGold)
+            : null,
+      ),
+      child: texto,
+    );
+
+    return Semantics(
+      container: true,
+      label: '${esAsistente ? 'Asistente de estilo' : 'Tú'}: ${mensaje.texto}',
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Align(
+          alignment: esAsistente ? Alignment.centerLeft : Alignment.centerRight,
+          child: contenido,
+        ),
+      ),
     );
   }
 }
@@ -1230,4 +1125,81 @@ class _PropuestasRemotasSheetState extends State<_PropuestasRemotasSheet> {
       ),
     );
   }
+}
+
+/// Entrada visible del chat.
+///
+/// Distingue los mensajes reales de la conversación (persistibles y enviables
+/// al backend) de los avisos locales: errores y guiones de bienvenida/fecha,
+/// que ni se guardan ni viajan al modelo. [outfitData] acompaña solo a las
+/// respuestas del asistente y se guarda en la memoria local.
+class _EntradaChat {
+  const _EntradaChat(
+    this.mensaje, {
+    this.esError = false,
+    this.persistible = true,
+    this.outfitData,
+  });
+
+  final MensajeChat mensaje;
+  final bool esError;
+  final bool persistible;
+  final OutfitData? outfitData;
+}
+
+/// Días de la semana normalizados (sin tildes), en el orden de
+/// [DateTime.weekday]: lunes = 1 … domingo = 7.
+const List<String> _diasSemana = <String>[
+  'lunes',
+  'martes',
+  'miercoles',
+  'jueves',
+  'viernes',
+  'sabado',
+  'domingo',
+];
+
+/// Minúsculas y sin tildes/ñ para reconocer las palabras del mensaje.
+String _normalizarTexto(String texto) {
+  const conTilde = 'áéíóúüñ';
+  const sinTilde = 'aeiouun';
+  var resultado = texto.toLowerCase();
+  for (var i = 0; i < conTilde.length; i++) {
+    resultado = resultado.replaceAll(conTilde[i], sinTilde[i]);
+  }
+  return resultado;
+}
+
+/// Palabra completa dentro del texto ya normalizado (sin confundir «hoy» con
+/// «hoyos»).
+bool _menciona(String textoNormalizado, String palabra) {
+  final patron = RegExp('(^|[^a-z])${RegExp.escape(palabra)}([^a-z]|\$)');
+  return patron.hasMatch(textoNormalizado);
+}
+
+/// Fecha civil reconocida en [texto]: «hoy», «mañana» o la próxima aparición
+/// estrictamente futura del día de la semana mencionado.
+///
+/// Devuelve `null` si no menciona ninguna fecha; nunca inventa una. [ahora]
+/// permite fijar el día de referencia en las pruebas.
+DateTime? fechaSugeridaEnTexto(String texto, DateTime ahora) {
+  final normalizado = _normalizarTexto(texto);
+  final hoy = DateTime(ahora.year, ahora.month, ahora.day);
+  if (_menciona(normalizado, 'hoy')) {
+    return hoy;
+  }
+  if (_menciona(normalizado, 'manana')) {
+    return DateTime(hoy.year, hoy.month, hoy.day + 1);
+  }
+  for (var i = 0; i < _diasSemana.length; i++) {
+    if (!_menciona(normalizado, _diasSemana[i])) {
+      continue;
+    }
+    var dias = (i + 1 - hoy.weekday) % 7;
+    if (dias == 0) {
+      dias = 7;
+    }
+    return DateTime(hoy.year, hoy.month, hoy.day + dias);
+  }
+  return null;
 }

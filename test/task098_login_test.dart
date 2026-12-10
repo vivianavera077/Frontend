@@ -125,7 +125,10 @@ void main() {
         (logoImage.image as AssetImage).assetName,
         StyleMateLogo.assetPath,
       );
-      expect(StyleMateLogo.assetPath, 'assets/images/StyleMate.png');
+      expect(
+        StyleMateLogo.assetPath,
+        'assets/images/stylemate_logo_oficial_transparente.png',
+      );
 
       final assetImages = tester.widgetList<Image>(find.byType(Image));
       final watermarks = assetImages.where(

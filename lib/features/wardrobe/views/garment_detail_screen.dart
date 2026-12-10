@@ -3,6 +3,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' as flutter show Icons;
 import 'package:material_ui/material_ui.dart';
+import 'package:stylemate/core/theme/stylemate_colors.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
 import 'package:stylemate/core/widgets/stylemate_app_bar.dart';
 import 'package:stylemate/core/widgets/stylemate_button.dart';
@@ -167,7 +168,9 @@ class _GarmentDetailScreenState extends State<GarmentDetailScreen> {
                   key: const ValueKey<String>('garment-combinar'),
                   label: 'Generar',
                   hideLabel: true,
-                  icon: flutter.Icons.smart_toy_outlined,
+                  icon: flutter.Icons.auto_awesome,
+                  backgroundColor: StyleMateColors.oldMoneyCream,
+                  foregroundColor: StyleMateColors.oldMoneyGold,
                   minimumSize: const Size(0, 48),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,

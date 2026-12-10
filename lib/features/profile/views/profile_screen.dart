@@ -2,12 +2,11 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:stylemate/core/constants/stylemate_constants.dart';
-import 'package:stylemate/core/theme/stylemate_theme.dart';
+import 'package:stylemate/core/theme/stylemate_colors.dart';
+import 'package:stylemate/core/theme/stylemate_typography.dart';
 import 'package:stylemate/core/widgets/stylemate_button.dart';
 import 'package:stylemate/core/widgets/stylemate_photo.dart';
 import 'package:stylemate/features/auth/widgets/stylemate_logo.dart';
-import 'package:stylemate/features/auth/widgets/auth_button.dart';
-import 'package:stylemate/features/auth/widgets/auth_card.dart';
 import 'package:stylemate/features/history/models/repeticion_umbral.dart';
 import 'package:stylemate/features/outfit/data/saved_outfit_service.dart';
 import 'package:stylemate/features/outfit/models/saved_outfit.dart';
@@ -17,13 +16,16 @@ import 'package:stylemate/features/profile/models/profile_preferences.dart';
 import 'package:stylemate/features/profile/view_models/profile_view_model.dart';
 import 'package:stylemate/features/wardrobe/data/photo_picker.dart';
 import 'package:stylemate/features/profile/views/profile_settings_screen.dart';
+import 'package:stylemate/features/wardrobe/models/garment.dart';
 import 'package:stylemate/features/wardrobe/view_models/wardrobe_view_model.dart';
+import 'package:stylemate/features/wardrobe/widgets/garment_color_view.dart';
 
 /// P04 — Perfil propio (RF-106).
 ///
 /// Los datos se obtienen solo de la sesión autenticada a través de
 /// [ProfileViewModel]; no hay parámetros externos ni consultas a otras cuentas.
-/// Las preferencias no existen todavía: se muestra el estado vacío acordado.
+/// TASK-189: la presentación usa la paleta Old Money (crema, dorado y marrón
+/// oscuro) sin cambiar la lógica de preferencias, guardado, sesión ni foto.
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
     super.key,
@@ -164,9 +166,14 @@ class _ProfileScreenState extends State<ProfileScreen>
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => Dialog(
-        backgroundColor: StyleMateTheme.complementary,
+        backgroundColor: StyleMateColors.oldMoneyCream,
         insetPadding: const EdgeInsets.all(20),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(
+            color: StyleMateColors.oldMoneyGold.withValues(alpha: 0.55),
+          ),
+        ),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -191,6 +198,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                       label: 'Eliminar foto',
                       icon: Icons.delete_outline,
                       variant: StyleMateButtonType.secondary,
+                      foregroundColor: _oldMoneyText,
+                      backgroundColor: _oldMoneyCream,
+                      borderColor: _oldMoneyGold,
                       onPressed: () {
                         Navigator.of(dialogContext).pop();
                         _eliminarFotoPerfil();
@@ -203,6 +213,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                       key: const ValueKey<String>('perfil-foto-cambiar'),
                       label: 'Cambiar foto',
                       icon: Icons.photo_camera_outlined,
+                      backgroundColor: _oldMoneyGold,
+                      foregroundColor: _oldMoneyText,
+                      borderColor: _oldMoneyGold,
                       onPressed: () {
                         Navigator.of(dialogContext).pop();
                         _elegirFotoPerfil();
@@ -274,7 +287,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: StyleMateTheme.complementary,
+      backgroundColor: _oldMoneyBackground,
       body: SafeArea(
         // TASK-139: pegado arriba, no centrado. Si el segmento es más bajo
         // que la pantalla, Center recentraba todo y el encabezado se movía
@@ -294,21 +307,22 @@ class _ProfileScreenState extends State<ProfileScreen>
                 children: [
                   Row(
                     children: <Widget>[
-                      const StyleMateLogo(width: 56),
+                      // TASK-200: ancho común 84; el logo domina sobre el
+                      // título de 26 sin perder el espacio para el texto.
+                      const StyleMateLogo(width: 84),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
                           'Mi perfil',
-                          style: Theme.of(context).textTheme.headlineSmall,
-                        ),
-                      ),
-                      IconButton(
-                        key: const ValueKey('perfil-ajustes-icono'),
-                        tooltip: 'Ajustes',
-                        onPressed: _openSettings,
-                        icon: const Icon(
-                          Icons.settings_outlined,
-                          color: StyleMateTheme.primary,
+                          style: const TextStyle(
+                            fontFamily: StyleMateTypography.fontDisplay,
+                            fontFamilyFallback:
+                                StyleMateTypography.fontFamilyFallback,
+                            fontSize: 26,
+                            fontWeight: FontWeight.w600,
+                            color: _oldMoneyText,
+                            height: 1.1,
+                          ),
                         ),
                       ),
                     ],
@@ -337,13 +351,22 @@ class _ProfileScreenState extends State<ProfileScreen>
           if (vm.status == ProfileLoadStatus.error) ...<Widget>[
             Row(
               children: <Widget>[
-                const Expanded(
+                Expanded(
                   child: Text(
                     'No pudimos actualizar tu perfil.',
-                    style: TextStyle(fontSize: 12, color: StyleMateTheme.error),
+                    style: TextStyle(fontSize: 12, color: _oldMoneyWine),
                   ),
                 ),
-                TextButton(onPressed: vm.load, child: const Text('Reintentar')),
+                Flexible(
+                  child: TextButton(
+                    onPressed: vm.load,
+                    style: TextButton.styleFrom(foregroundColor: _oldMoneyText),
+                    child: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Reintentar'),
+                    ),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 8),
@@ -353,16 +376,28 @@ class _ProfileScreenState extends State<ProfileScreen>
                 const SizedBox(
                   width: 14,
                   height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: _oldMoneyGold,
+                  ),
                 ),
                 const SizedBox(width: 10),
                 const Expanded(
                   child: Text(
                     'Actualizando tus preferencias…',
-                    style: TextStyle(fontSize: 12, color: StyleMateTheme.muted),
+                    style: TextStyle(fontSize: 12, color: _oldMoneyMuted),
                   ),
                 ),
-                TextButton(onPressed: vm.load, child: const Text('Reintentar')),
+                Flexible(
+                  child: TextButton(
+                    onPressed: vm.load,
+                    style: TextButton.styleFrom(foregroundColor: _oldMoneyText),
+                    child: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Reintentar'),
+                    ),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 8),
@@ -394,14 +429,14 @@ class _ProfileScreenState extends State<ProfileScreen>
               height: 18,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: StyleMateTheme.primary,
+                color: _oldMoneyGold,
               ),
             ),
             SizedBox(width: 10),
             Expanded(
               child: Text(
                 'Cargando tu perfil…',
-                style: TextStyle(fontSize: 13, color: StyleMateTheme.muted),
+                style: TextStyle(fontSize: 13, color: _oldMoneyMuted),
               ),
             ),
           ],
@@ -411,16 +446,13 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 
   Widget _buildError() {
-    return AuthCard(
-      error: true,
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: _oldMoneyCard(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Icon(
-            Icons.error_outline,
-            size: 40,
-            color: StyleMateTheme.primary,
-          ),
+          const Icon(Icons.error_outline, size: 40, color: _oldMoneyGold),
           const SizedBox(height: 12),
           const Text(
             'No pudimos cargar tu perfil. Revisa tu conexión e inténtalo de '
@@ -429,13 +461,16 @@ class _ProfileScreenState extends State<ProfileScreen>
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w500,
-              color: StyleMateTheme.contrast,
+              color: _oldMoneyText,
               height: 1.5,
             ),
           ),
           const SizedBox(height: 20),
           StyleMateButton(
             label: 'Reintentar',
+            backgroundColor: _oldMoneyGold,
+            foregroundColor: _oldMoneyText,
+            borderColor: _oldMoneyGold,
             onPressed: () => widget.viewModel.load(),
           ),
         ],
@@ -452,6 +487,14 @@ class _ProfileScreenState extends State<ProfileScreen>
     if (profile == null) {
       return _buildError();
     }
+    // La misma consulta alimenta el contador del encabezado y el segmento de
+    // outfits; se pide una sola vez.
+    final servicio = widget.savedOutfitService;
+    if (servicio != null) {
+      _outfitsFuture ??= servicio
+          .listMine(profile.userId)
+          .timeout(const Duration(seconds: 10));
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -467,139 +510,368 @@ class _ProfileScreenState extends State<ProfileScreen>
     );
   }
 
-  /// Dos pestañas mitad y mitad, como en una app social: Outfits y Preferencias.
+  /// Tarjeta de identidad Old Money: avatar circular con foto o hasta dos
+  /// iniciales en Playfair, «+» para elegir foto, nombre, colección real y el
+  /// engranaje de Ajustes a la derecha.
+  Widget _buildIdentidad(ProfileData perfil) {
+    final nombre = perfil.name;
+    final iniciales = _iniciales(nombre);
+    final prendas = widget.wardrobe?.garments.length ?? 0;
+
+    return Semantics(
+      container: true,
+      label: 'Perfil de $nombre',
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 20),
+        decoration: _oldMoneyCard(),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: <Widget>[
+                    GestureDetector(
+                      key: const ValueKey<String>('perfil-avatar'),
+                      onTap: _verFotoPerfil,
+                      child: Container(
+                        width: 92,
+                        height: 92,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: StyleMateColors.oldMoneyGoldSoft,
+                          border: Border.all(color: _oldMoneyGold, width: 2),
+                        ),
+                        child: ClipOval(
+                          child: _fotoPerfil == null
+                              ? Center(
+                                  child: Text(
+                                    iniciales,
+                                    key: const ValueKey<String>(
+                                      'perfil-avatar-iniciales',
+                                    ),
+                                    style: const TextStyle(
+                                      fontFamily:
+                                          StyleMateTypography.fontDisplay,
+                                      fontFamilyFallback: StyleMateTypography
+                                          .fontFamilyFallback,
+                                      fontSize: 34,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: 1,
+                                      color: _oldMoneyText,
+                                    ),
+                                  ),
+                                )
+                              : Image.memory(
+                                  _fotoPerfil!,
+                                  fit: BoxFit.cover,
+                                  semanticLabel: 'Foto de perfil',
+                                ),
+                        ),
+                      ),
+                    ),
+                    // Mini botón para elegir una foto propia de la galería.
+                    Positioned(
+                      right: -2,
+                      bottom: -2,
+                      child: Semantics(
+                        button: true,
+                        label: 'Elegir foto de perfil',
+                        child: Material(
+                          color: _oldMoneyGold,
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            key: const ValueKey<String>('perfil-foto-boton'),
+                            customBorder: const CircleBorder(),
+                            onTap: _elegirFotoPerfil,
+                            child: const Padding(
+                              padding: EdgeInsets.all(6),
+                              child: Icon(
+                                Icons.add,
+                                size: 18,
+                                color: _oldMoneyText,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  nombre,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: StyleMateTypography.fontDisplay,
+                    fontFamilyFallback: StyleMateTypography.fontFamilyFallback,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w600,
+                    color: _oldMoneyText,
+                    height: 1.15,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                _buildColeccionResumen(prendas),
+                const SizedBox(height: 4),
+                Text(
+                  perfil.email ?? 'Sin correo',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 12.5, color: _oldMoneyMuted),
+                ),
+              ],
+            ),
+            Positioned(
+              top: -6,
+              right: -6,
+              child: IconButton(
+                key: const ValueKey('perfil-ajustes-icono'),
+                tooltip: 'Ajustes',
+                onPressed: _openSettings,
+                icon: const Icon(Icons.settings_outlined, color: _oldMoneyText),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// `N prendas · M outfits` con los conteos reales de la sesión (singular
+  /// respetado). La lista de outfits es la misma que usa la pestaña. TASK-208:
+  /// sin el prefijo «Colección personal» y con más aire entre caracteres.
+  Widget _buildColeccionResumen(int prendas) {
+    return FutureBuilder<List<SavedOutfit>>(
+      future: _outfitsFuture,
+      initialData: const <SavedOutfit>[],
+      builder: (context, snapshot) {
+        final outfits = snapshot.data?.length ?? 0;
+        final prendasTexto = prendas == 1 ? '1 prenda' : '$prendas prendas';
+        final outfitsTexto = outfits == 1 ? '1 outfit' : '$outfits outfits';
+        return Text(
+          '$prendasTexto · $outfitsTexto',
+          key: const ValueKey<String>('perfil-subtitulo-coleccion'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w500,
+            letterSpacing: 0.8,
+            color: _oldMoneyMuted,
+            height: 1.35,
+          ),
+        );
+      },
+    );
+  }
+
+  /// Dos pestañas mitad y mitad con subrayado dorado en la activa.
   Widget _buildSegmentos() {
     return Row(
       children: <Widget>[
-        Expanded(child: _segmentoBoton('Outfits', Icons.checkroom_outlined, 0)),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _segmentoBoton('Preferencias', Icons.palette_outlined, 1),
-        ),
+        Expanded(child: _segmentoBoton('Outfits', 0)),
+        Expanded(child: _segmentoBoton('Preferencias', 1)),
       ],
     );
   }
 
-  Widget _segmentoBoton(String etiqueta, IconData icono, int indice) {
+  Widget _segmentoBoton(String etiqueta, int indice) {
     final activo = _segmento == indice;
     return Semantics(
       button: true,
       selected: activo,
       child: InkWell(
         key: ValueKey<String>('perfil-segmento-$indice'),
-        borderRadius: BorderRadius.circular(14),
         onTap: () => setState(() => _segmento = indice),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            color: activo
-                ? StyleMateTheme.secondary
-                : StyleMateTheme.complementary,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: activo ? const Color(0xFFB39DDB) : StyleMateTheme.line,
-              width: activo ? 1.5 : 1,
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              Icon(
-                icono,
-                size: 18,
-                color: activo ? StyleMateTheme.contrast : StyleMateTheme.muted,
-              ),
-              const SizedBox(width: 6),
-              Flexible(
+        child: Column(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
                 child: Text(
                   etiqueta,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 13,
+                    fontFamily: StyleMateTypography.fontDisplay,
+                    fontFamilyFallback: StyleMateTypography.fontFamilyFallback,
+                    fontSize: 16,
                     fontWeight: activo ? FontWeight.w700 : FontWeight.w500,
-                    color: activo
-                        ? StyleMateTheme.contrast
-                        : StyleMateTheme.muted,
+                    letterSpacing: 0.3,
+                    color: activo ? _oldMoneyText : _oldMoneyMuted,
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              height: 2,
+              color: activo ? _oldMoneyGold : Colors.transparent,
+            ),
+          ],
         ),
       ),
     );
   }
 
   Widget _buildPreferenciasSegmento(ProfileData profile) {
+    final colores = ProfilePreferenceCatalog.normalizeColores(profile.colores);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AuthCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (!profile.hasPreferences)
-                const Text(
+      children: <Widget>[
+        if (!profile.hasPreferences)
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: _oldMoneyCard(),
+            child: Column(
+              children: const <Widget>[
+                Icon(Icons.palette_outlined, size: 34, color: _oldMoneyGold),
+                SizedBox(height: 10),
+                Text(
                   ProfileData.emptyPreferencesMessage,
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 14,
-                    color: StyleMateTheme.muted,
+                    color: _oldMoneyMuted,
                     height: 1.5,
                   ),
-                )
-              else ...[
-                _preferenciaLinea(
-                  'Color favorito',
-                  ProfilePreferenceCatalog.summary(
-                    profile.colores,
-                    ProfilePreferenceCatalog.colorLabels,
-                  ),
                 ),
-                if (profile.tono != null) ...[
-                  const SizedBox(height: 8),
-                  _preferenciaLinea(
-                    'Tono de piel',
-                    ProfilePreferenceCatalog.label(
-                      profile.tono!,
-                      ProfilePreferenceCatalog.tonoLabels,
+              ],
+            ),
+          )
+        else ...<Widget>[
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: _oldMoneyCard(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                _tituloPreferencia('Color favorito'),
+                const SizedBox(height: 12),
+                if (colores.isEmpty)
+                  const Text(
+                    'Ninguno',
+                    style: TextStyle(fontSize: 13, color: _oldMoneyMuted),
+                  )
+                else
+                  Wrap(
+                    spacing: 16,
+                    runSpacing: 14,
+                    children: <Widget>[
+                      for (final id in colores) _colorElegido(id),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          if (profile.tono != null) ...<Widget>[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: _oldMoneyCard(),
+              child: Row(
+                children: <Widget>[
+                  Container(
+                    key: ValueKey<String>('perfil-pref-tono-${profile.tono}'),
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color:
+                          _tonosPiel[profile.tono] ??
+                          StyleMateColors.oldMoneyGoldSoft,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: _oldMoneyGold),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        _tituloPreferencia('Tono de piel'),
+                        const SizedBox(height: 2),
+                        Text(
+                          ProfilePreferenceCatalog.label(
+                            profile.tono!,
+                            ProfilePreferenceCatalog.tonoLabels,
+                          ),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: _oldMoneyMuted,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
+              ),
+            ),
+          ],
+        ],
+        const SizedBox(height: 12),
         _buildUmbralCard(),
       ],
     );
   }
 
-  Widget _preferenciaLinea(String label, String value) => Text.rich(
-    TextSpan(
-      children: <InlineSpan>[
-        TextSpan(
-          text: '$label: ',
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-        TextSpan(text: value),
-      ],
-    ),
+  Widget _tituloPreferencia(String titulo) => Text(
+    titulo,
     style: const TextStyle(
-      fontSize: 14,
-      height: 1.5,
-      color: StyleMateTheme.contrast,
+      fontFamily: StyleMateTypography.fontDisplay,
+      fontFamilyFallback: StyleMateTypography.fontFamilyFallback,
+      fontSize: 16,
+      fontWeight: FontWeight.w600,
+      color: _oldMoneyText,
     ),
   );
+
+  /// Bolita grande con el nombre debajo: el color nunca es el único indicador.
+  Widget _colorElegido(String id) {
+    final etiqueta = ProfilePreferenceCatalog.label(
+      id,
+      ProfilePreferenceCatalog.colorLabels,
+    );
+    return Semantics(
+      label: 'Color favorito: $etiqueta',
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Container(
+            key: ValueKey<String>('perfil-pref-color-$id'),
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: ProfilePreferenceCatalog.colorSwatches[id],
+              shape: BoxShape.circle,
+              border: Border.all(color: _oldMoneyGold, width: 1.2),
+            ),
+          ),
+          const SizedBox(height: 5),
+          SizedBox(
+            width: 64,
+            child: Text(
+              etiqueta,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w500,
+                color: _oldMoneyMuted,
+                height: 1.2,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _buildOutfitsSegmento(ProfileData profile) {
     final servicio = widget.savedOutfitService;
     if (servicio == null) {
       return const Text(
         'Los outfits guardados no están disponibles en esta sesión.',
-        style: TextStyle(fontSize: 13, color: StyleMateTheme.muted),
+        style: TextStyle(fontSize: 13, color: _oldMoneyMuted),
       );
     }
     // Con límite: una consulta colgada no puede dejar el indicador eterno.
@@ -613,7 +885,7 @@ class _ProfileScreenState extends State<ProfileScreen>
           return const Padding(
             padding: EdgeInsets.symmetric(vertical: 24),
             child: Center(
-              child: CircularProgressIndicator(color: StyleMateTheme.primary),
+              child: CircularProgressIndicator(color: _oldMoneyGold),
             ),
           );
         }
@@ -622,10 +894,11 @@ class _ProfileScreenState extends State<ProfileScreen>
             children: <Widget>[
               const Text(
                 'No pudimos cargar tus outfits guardados.',
-                style: TextStyle(fontSize: 13, color: StyleMateTheme.muted),
+                style: TextStyle(fontSize: 13, color: _oldMoneyMuted),
               ),
               TextButton(
                 onPressed: _recargarOutfits,
+                style: TextButton.styleFrom(foregroundColor: _oldMoneyText),
                 child: const Text('Reintentar'),
               ),
             ],
@@ -633,26 +906,45 @@ class _ProfileScreenState extends State<ProfileScreen>
         }
         final outfits = snapshot.data ?? const <SavedOutfit>[];
         if (outfits.isEmpty) {
-          return const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
-            child: Text(
-              'Todavía no tienes outfits guardados.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: StyleMateTheme.muted),
-            ),
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 24),
+                child: Text(
+                  'Todavía no tienes outfits guardados.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: _oldMoneyMuted),
+                ),
+              ),
+              _resumenPreferencias(profile),
+            ],
           );
         }
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 0.9,
-          ),
-          itemCount: outfits.length,
-          itemBuilder: (context, index) => _tarjetaOutfit(outfits[index]),
+        // TASK-191: cuadrícula de 2 columnas. Cada tarjeta conserva su altura
+        // intrínseca (foto cuadrada + nombre), así que a 320 dp o con fuente
+        // ampliada el texto crece hacia abajo en lugar de desbordar.
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            LayoutBuilder(
+              builder: (context, constraints) {
+                const double separacion = 10;
+                final double ancho = (constraints.maxWidth - separacion) / 2;
+                return Wrap(
+                  spacing: separacion,
+                  runSpacing: separacion,
+                  children: <Widget>[
+                    for (final outfit in outfits)
+                      SizedBox(width: ancho, child: _tarjetaOutfit(outfit)),
+                  ],
+                );
+              },
+            ),
+            _resumenPreferencias(profile),
+            // TASK-191: sin FAB «+». En Perfil no existe una acción real de
+            // alta de outfit; un botón decorativo se omite y se documenta.
+          ],
         );
       },
     );
@@ -684,63 +976,279 @@ class _ProfileScreenState extends State<ProfileScreen>
     return 'Prenda';
   }
 
+  /// TASK-191: tarjeta cuadrada tipo flat-lay. Arriba la foto cuadrada con el
+  /// collage real de prendas; debajo, el nombre derivado de datos reales y el
+  /// menú de 3 puntos con las mismas acciones de siempre.
   Widget _tarjetaOutfit(SavedOutfit outfit) {
-    final prendas = outfit.itemsOrdenados.take(4).toList(growable: false);
-    return GestureDetector(
-      key: ValueKey<String>('perfil-outfit-${outfit.id}'),
-      onTap: () => _expandirOutfit(outfit),
-      child: Container(
-        decoration: BoxDecoration(
-          color: StyleMateTheme.complementary,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: StyleMateTheme.cardBorder),
-        ),
-        child: Stack(
-          children: <Widget>[
-            Positioned.fill(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 32, 8, 8),
-                child: prendas.isEmpty
-                    ? const Center(
-                        child: Icon(
-                          Icons.checkroom,
-                          color: StyleMateTheme.muted,
-                        ),
-                      )
-                    : Wrap(
-                        spacing: 4,
-                        runSpacing: 4,
-                        alignment: WrapAlignment.center,
-                        children: <Widget>[
-                          for (final item in prendas)
-                            SizedBox(
-                              width: 54,
-                              height: 54,
-                              child: StyleMatePhoto(
-                                imageUrl: _fotoDePrenda(item.garmentId),
-                                semanticLabel: _nombreDePrenda(item.garmentId),
-                                fit: BoxFit.contain,
-                                backgroundColor: Colors.transparent,
-                                cacheWidth: 128,
-                                emptyLabel: '',
-                              ),
-                            ),
-                        ],
+    final prendas = outfit.itemsOrdenados.take(5).toList(growable: false);
+    final nombre = _nombreOutfit(outfit);
+    return Semantics(
+      button: true,
+      label: 'Ver detalle de $nombre',
+      child: GestureDetector(
+        key: ValueKey<String>('perfil-outfit-${outfit.id}'),
+        onTap: () => _expandirOutfit(outfit),
+        child: Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: _oldMoneyCream,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: _oldMoneyGold.withValues(alpha: 0.55)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              AspectRatio(
+                aspectRatio: 1,
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: StyleMateColors.oldMoneyPhotoBackground,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: _oldMoneyGold.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: prendas.isEmpty
+                      ? const Center(
+                          child: Icon(Icons.checkroom, color: _oldMoneyMuted),
+                        )
+                      : _collagePrendas(prendas),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      nombre,
+                      key: ValueKey<String>(
+                        'perfil-outfit-nombre-${outfit.id}',
                       ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: StyleMateTypography.fontDisplay,
+                        fontFamilyFallback:
+                            StyleMateTypography.fontFamilyFallback,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        height: 1.2,
+                        color: _oldMoneyText,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: ValueKey<String>('perfil-outfit-menu-${outfit.id}'),
+                    tooltip: 'Opciones del outfit',
+                    iconSize: 18,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 40,
+                      minHeight: 40,
+                    ),
+                    color: _oldMoneyText,
+                    onPressed: () => _menuOutfit(outfit),
+                    icon: const Icon(Icons.more_vert),
+                  ),
+                ],
               ),
-            ),
-            Positioned(
-              top: 0,
-              right: 0,
-              child: IconButton(
-                key: ValueKey<String>('perfil-outfit-menu-${outfit.id}'),
-                tooltip: 'Opciones del outfit',
-                iconSize: 18,
-                onPressed: () => _menuOutfit(outfit),
-                icon: const Icon(Icons.more_vert),
-              ),
-            ),
-          ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Collage legible de hasta cinco fotos reales con `BoxFit.contain` sobre
+  /// fondo transparente. Una foto ausente deja el marcador honesto de
+  /// [StyleMatePhoto]; nunca se inventa una imagen.
+  Widget _collagePrendas(List<ItemGuardado> prendas) {
+    Widget celda(ItemGuardado item) => Expanded(
+      child: Padding(
+        padding: const EdgeInsets.all(1),
+        child: StyleMatePhoto(
+          imageUrl: _fotoDePrenda(item.garmentId),
+          semanticLabel: _nombreDePrenda(item.garmentId),
+          fit: BoxFit.contain,
+          backgroundColor: Colors.transparent,
+          cacheWidth: 160,
+          borderRadius: 8,
+          emptyLabel: '',
+        ),
+      ),
+    );
+
+    // Filas equilibradas según la cantidad: 1; 2; 2+1; 2+2; 3+2.
+    final cantidades = switch (prendas.length) {
+      1 => const <int>[1],
+      2 => const <int>[1, 1],
+      3 => const <int>[2, 1],
+      4 => const <int>[2, 2],
+      _ => const <int>[3, 2],
+    };
+    final filas = <Widget>[];
+    var inicio = 0;
+    for (final cantidad in cantidades) {
+      final items = prendas.sublist(inicio, inicio + cantidad);
+      inicio += cantidad;
+      filas.add(
+        Expanded(
+          child: Row(children: <Widget>[for (final item in items) celda(item)]),
+        ),
+      );
+    }
+    return Column(children: filas);
+  }
+
+  /// Nombre real del outfit, derivado de sus prendas: los colores más
+  /// repetidos (hasta dos, en orden de aparición), luego el rol dominante, la
+  /// ocasión o el estilo guardados y, si no hay nada, un marcador honesto.
+  /// Nunca un nombre fijo inventado.
+  String _nombreOutfit(SavedOutfit outfit) {
+    final colores = _coloresPredominantes(outfit);
+    if (colores.isNotEmpty) {
+      return 'Look ${colores.join(' & ')}';
+    }
+    final rol = _rolDominante(outfit);
+    if (rol != null) {
+      return 'Conjunto $rol';
+    }
+    final contexto = outfit.ocasion ?? outfit.estilo;
+    if (contexto != null && contexto.trim().isNotEmpty) {
+      return 'Look ${_capitalizar(contexto.trim())}';
+    }
+    return 'Outfit guardado';
+  }
+
+  /// Cuenta el color real de cada prenda del outfit y devuelve los del conteo
+  /// máximo (hasta dos, en orden de aparición). Dos prendas del mismo color
+  /// cuentan juntas y un empate se une con « & » en el nombre.
+  List<String> _coloresPredominantes(SavedOutfit outfit) {
+    final conteo = <String, int>{};
+    final orden = <String>[];
+    for (final item in outfit.itemsOrdenados) {
+      final etiqueta = _colorDePrenda(_prendaPorId(item.garmentId));
+      if (etiqueta == null) {
+        continue;
+      }
+      if (!conteo.containsKey(etiqueta)) {
+        orden.add(etiqueta);
+        conteo[etiqueta] = 0;
+      }
+      conteo[etiqueta] = conteo[etiqueta]! + 1;
+    }
+    if (conteo.isEmpty) {
+      return const <String>[];
+    }
+    final maximo = conteo.values.reduce((a, b) => a > b ? a : b);
+    return orden
+        .where((etiqueta) => conteo[etiqueta] == maximo)
+        .take(2)
+        .toList(growable: false);
+  }
+
+  /// Color legible de una prenda: la etiqueta del catálogo si su nombre es un
+  /// ID conocido y, si no, el nombre aproximado de su muestra real
+  /// ([muestraColorPrenda]). Sin color guardado devuelve null: no se inventa.
+  String? _colorDePrenda(Garment? prenda) {
+    if (prenda == null) {
+      return null;
+    }
+    final nombre = prenda.color ?? prenda.colorDominante;
+    final visible = nombreColorVisible(nombre);
+    if (visible.isEmpty) {
+      return null;
+    }
+    final delCatalogo =
+        ProfilePreferenceCatalog.colorLabels[normalizarNombreColor(visible)];
+    if (delCatalogo != null) {
+      return delCatalogo;
+    }
+    return nombreColorAproximado(
+      muestraColorPrenda(nombre, prenda.colorDominante),
+    );
+  }
+
+  /// Rol más repetido entre las prendas del outfit (el primero en caso de
+  /// empate); null si ningún item trae un rol legible.
+  String? _rolDominante(SavedOutfit outfit) {
+    final conteo = <String, int>{};
+    final orden = <String>[];
+    for (final item in outfit.itemsOrdenados) {
+      final rol = item.etiquetaRol.trim();
+      if (rol.isEmpty) {
+        continue;
+      }
+      if (!conteo.containsKey(rol)) {
+        orden.add(rol);
+        conteo[rol] = 0;
+      }
+      conteo[rol] = conteo[rol]! + 1;
+    }
+    if (conteo.isEmpty) {
+      return null;
+    }
+    final maximo = conteo.values.reduce((a, b) => a > b ? a : b);
+    return _capitalizar(orden.firstWhere((rol) => conteo[rol] == maximo));
+  }
+
+  Garment? _prendaPorId(String id) {
+    final armario = widget.wardrobe;
+    if (armario == null) {
+      return null;
+    }
+    for (final prenda in armario.garments) {
+      if (prenda.id == id) {
+        return prenda;
+      }
+    }
+    return null;
+  }
+
+  static String _capitalizar(String texto) =>
+      texto.isEmpty ? texto : texto[0].toUpperCase() + texto.substring(1);
+
+  /// Línea resumen con datos reales del perfil. Omite las partes vacías y no
+  /// pinta nada si no hay preferencias que mostrar.
+  Widget _resumenPreferencias(ProfileData perfil) {
+    final colores = <String>[];
+    for (final id in perfil.colores) {
+      final limpio = id.trim();
+      if (limpio.isEmpty) {
+        continue;
+      }
+      final etiqueta = ProfilePreferenceCatalog.label(
+        limpio,
+        ProfilePreferenceCatalog.colorLabels,
+      );
+      if (!colores.contains(etiqueta)) {
+        colores.add(etiqueta);
+      }
+    }
+    final tono = perfil.tono?.trim() ?? '';
+    final partes = <String>[
+      if (colores.isNotEmpty) 'Colores favoritos: ${colores.join(', ')}',
+      if (tono.isNotEmpty)
+        'Tono: ${ProfilePreferenceCatalog.label(tono, ProfilePreferenceCatalog.tonoLabels)}',
+    ];
+    if (partes.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final dias = perfil.repeticionUmbralDias;
+    partes.add('Aviso: ${dias == 1 ? '1 día' : '$dias días'}');
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Text(
+        partes.join(' | '),
+        key: const ValueKey<String>('perfil-outfits-resumen'),
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          letterSpacing: 0.2,
+          height: 1.4,
+          color: _oldMoneyMuted,
         ),
       ),
     );
@@ -749,7 +1257,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   Future<void> _menuOutfit(SavedOutfit outfit) async {
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: StyleMateTheme.complementary,
+      backgroundColor: _oldMoneyCream,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -763,14 +1271,16 @@ class _ProfileScreenState extends State<ProfileScreen>
                 key: ValueKey<String>('perfil-outfit-usado-${outfit.id}'),
                 leading: const Icon(
                   Icons.check_circle_outline,
-                  color: StyleMateTheme.primary,
+                  color: _oldMoneyGold,
                 ),
                 title: const Text(
                   'Marcar como usado',
                   style: TextStyle(
+                    fontFamily: StyleMateTypography.fontDisplay,
+                    fontFamilyFallback: StyleMateTypography.fontFamilyFallback,
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFF2E1A47),
+                    color: _oldMoneyText,
                   ),
                 ),
                 onTap: () {
@@ -780,16 +1290,15 @@ class _ProfileScreenState extends State<ProfileScreen>
               ),
               ListTile(
                 key: ValueKey<String>('perfil-outfit-eliminar-${outfit.id}'),
-                leading: const Icon(
-                  Icons.delete_outline,
-                  color: Colors.redAccent,
-                ),
+                leading: const Icon(Icons.delete_outline, color: _oldMoneyWine),
                 title: const Text(
                   'Eliminar outfit',
                   style: TextStyle(
+                    fontFamily: StyleMateTypography.fontDisplay,
+                    fontFamilyFallback: StyleMateTypography.fontFamilyFallback,
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: Colors.redAccent,
+                    color: _oldMoneyWine,
                   ),
                 ),
                 onTap: () {
@@ -848,17 +1357,24 @@ class _ProfileScreenState extends State<ProfileScreen>
     final confirmado = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('¿Eliminar outfit?'),
+        backgroundColor: _oldMoneyCream,
+        title: const Text(
+          '¿Eliminar outfit?',
+          style: TextStyle(color: _oldMoneyText),
+        ),
         content: const Text(
           'Se quitará de tus outfits guardados. No se puede deshacer.',
+          style: TextStyle(color: _oldMoneyText),
         ),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
+            style: TextButton.styleFrom(foregroundColor: _oldMoneyMuted),
             child: const Text('Cancelar'),
           ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: TextButton.styleFrom(foregroundColor: _oldMoneyWine),
             child: const Text('Eliminar'),
           ),
         ],
@@ -887,9 +1403,12 @@ class _ProfileScreenState extends State<ProfileScreen>
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => Dialog(
-        backgroundColor: StyleMateTheme.complementary,
+        backgroundColor: _oldMoneyCream,
         insetPadding: const EdgeInsets.all(20),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: _oldMoneyGold.withValues(alpha: 0.55)),
+        ),
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -902,14 +1421,18 @@ class _ProfileScreenState extends State<ProfileScreen>
                     child: Text(
                       'Tu outfit',
                       style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: StyleMateTheme.contrast,
+                        fontFamily: StyleMateTypography.fontDisplay,
+                        fontFamilyFallback:
+                            StyleMateTypography.fontFamilyFallback,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                        color: _oldMoneyText,
                       ),
                     ),
                   ),
                   IconButton(
                     tooltip: 'Cerrar',
+                    color: _oldMoneyText,
                     onPressed: () => Navigator.of(dialogContext).pop(),
                     icon: const Icon(Icons.close),
                   ),
@@ -944,111 +1467,13 @@ class _ProfileScreenState extends State<ProfileScreen>
     );
   }
 
-  /// Tarjeta de identidad profesional: avatar con la inicial del nombre y
-  /// datos de la sesión. Las métricas viven ahora en las pestañas.
-  Widget _buildIdentidad(ProfileData perfil) {
-    final nombre = perfil.name;
-    final inicial = nombre.trim().isEmpty
-        ? '?'
-        : nombre.trim().characters.first.toUpperCase();
-
-    return Semantics(
-      container: true,
-      label: 'Perfil de $nombre',
-      child: Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: <Color>[
-              StyleMateTheme.secondary,
-              StyleMateTheme.complementary,
-            ],
-          ),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: StyleMateTheme.cardBorder),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: <Widget>[
-            Stack(
-              clipBehavior: Clip.none,
-              children: <Widget>[
-                GestureDetector(
-                  key: const ValueKey<String>('perfil-avatar'),
-                  onTap: _verFotoPerfil,
-                  child: CircleAvatar(
-                    radius: 38,
-                    backgroundColor: const Color(0xFFB39DDB),
-                    backgroundImage: _fotoPerfil == null
-                        ? null
-                        : MemoryImage(_fotoPerfil!),
-                    child: _fotoPerfil != null
-                        ? null
-                        : Text(
-                            inicial,
-                            style: const TextStyle(
-                              fontSize: 30,
-                              fontWeight: FontWeight.w700,
-                              color: StyleMateTheme.contrast,
-                            ),
-                          ),
-                  ),
-                ),
-                // Mini botón para elegir una foto propia de la galería.
-                Positioned(
-                  right: -2,
-                  bottom: -2,
-                  child: Semantics(
-                    button: true,
-                    label: 'Elegir foto de perfil',
-                    child: Material(
-                      color: StyleMateTheme.tertiary,
-                      shape: const CircleBorder(),
-                      child: InkWell(
-                        key: const ValueKey<String>('perfil-foto-boton'),
-                        customBorder: const CircleBorder(),
-                        onTap: _elegirFotoPerfil,
-                        child: const Padding(
-                          padding: EdgeInsets.all(5),
-                          child: Icon(
-                            Icons.add,
-                            size: 16,
-                            color: StyleMateTheme.contrast,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              nombre,
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                color: StyleMateTheme.contrast,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              perfil.email ?? 'Sin correo',
-              style: const TextStyle(fontSize: 13, color: StyleMateTheme.muted),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   /// RF-609: tarjeta compacta dentro de las preferencias. Cuatro chips con la
   /// anatomía de TASK-044; el valor se envía al backend, nunca se calcula aquí.
   Widget _buildUmbralCard() {
     final vm = widget.viewModel;
-    return AuthCard(
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: _oldMoneyCard(),
       child: Semantics(
         container: true,
         label:
@@ -1057,29 +1482,44 @@ class _ProfileScreenState extends State<ProfileScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Aviso de repetición',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: StyleMateTheme.contrast,
-              ),
-            ),
+            _tituloPreferencia('Aviso de repetición'),
             const SizedBox(height: 8),
-            // Cuatro opciones compactas del mismo ancho en una sola línea.
-            Row(
-              children: <Widget>[
+            // Cuatro opciones compactas del mismo ancho. A 320 dp o con fuente
+            // ampliada se reparten en dos filas para que el número completo
+            // siga visible sin desbordes.
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final escala = MediaQuery.textScalerOf(context).scale(1);
+                final porFila = (constraints.maxWidth < 300 || escala > 1.3)
+                    ? 2
+                    : 4;
+                final valores = UmbralRepeticion.valores;
+                final filas = <Widget>[];
                 for (
-                  var i = 0;
-                  i < UmbralRepeticion.valores.length;
-                  i++
-                ) ...<Widget>[
-                  if (i > 0) const SizedBox(width: 6),
-                  Expanded(
-                    child: _buildUmbralOpcion(UmbralRepeticion.valores[i]),
-                  ),
-                ],
-              ],
+                  var inicio = 0;
+                  inicio < valores.length;
+                  inicio += porFila
+                ) {
+                  final grupo = valores
+                      .skip(inicio)
+                      .take(porFila)
+                      .toList(growable: false);
+                  filas.add(
+                    Row(
+                      children: <Widget>[
+                        for (var i = 0; i < grupo.length; i++) ...<Widget>[
+                          if (i > 0) const SizedBox(width: 6),
+                          Expanded(child: _buildUmbralOpcion(grupo[i])),
+                        ],
+                      ],
+                    ),
+                  );
+                  if (inicio + porFila < valores.length) {
+                    filas.add(const SizedBox(height: 6));
+                  }
+                }
+                return Column(children: filas);
+              },
             ),
             const SizedBox(height: 8),
             const Text(
@@ -1087,7 +1527,7 @@ class _ProfileScreenState extends State<ProfileScreen>
               'periodo. No bloquea ni cuenta guardados sin uso.',
               style: TextStyle(
                 fontSize: 11,
-                color: StyleMateTheme.muted,
+                color: _oldMoneyMuted,
                 height: 1.4,
               ),
             ),
@@ -1099,7 +1539,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                   vm.avisoUmbral!,
                   style: const TextStyle(
                     fontSize: 11,
-                    color: StyleMateTheme.contrast,
+                    color: _oldMoneyText,
                     height: 1.4,
                   ),
                 ),
@@ -1113,9 +1553,9 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   /// RF-609 / TASK-139: opción de días compacta y de ancho estable.
   ///
-  /// Sin visto: al seleccionar solo se pinta el fondo morado, para que el
-  /// número completo («30») siga visible. El ancho lo fija el [Expanded] de
-  /// la fila y la etiqueta ocupa todo ese ancho, centrada.
+  /// Sin visto: al seleccionar solo se pinta el fondo dorado suave, para que
+  /// el número completo («30») siga visible. El ancho lo fija el [Expanded]
+  /// de la fila y la etiqueta ocupa todo ese ancho, centrada.
   Widget _buildUmbralOpcion(int dias) {
     final vm = widget.viewModel;
     final seleccionado = (_umbralPendiente ?? vm.repeticionUmbralDias) == dias;
@@ -1129,25 +1569,28 @@ class _ProfileScreenState extends State<ProfileScreen>
         key: ValueKey<String>('chip-$dias'),
         label: SizedBox(
           width: double.infinity,
-          child: Text(
-            '$dias',
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            softWrap: false,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: seleccionado ? FontWeight.w600 : FontWeight.w500,
-              color: StyleMateTheme.contrast,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '$dias',
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: seleccionado ? FontWeight.w600 : FontWeight.w500,
+                color: _oldMoneyText,
+              ),
             ),
           ),
         ),
         selected: seleccionado,
         showCheckmark: false,
         onSelected: (_) => _onUmbralTocado(dias),
-        backgroundColor: StyleMateTheme.complementary,
-        selectedColor: StyleMateTheme.secondary,
+        backgroundColor: _oldMoneyCream,
+        selectedColor: StyleMateColors.oldMoneyGoldSoft,
         side: BorderSide(
-          color: seleccionado ? const Color(0xFFB39DDB) : StyleMateTheme.line,
+          color: seleccionado ? _oldMoneyGold : _oldMoneyLine,
           width: seleccionado ? 1.5 : 1,
         ),
         labelPadding: EdgeInsets.zero,
@@ -1158,4 +1601,50 @@ class _ProfileScreenState extends State<ProfileScreen>
       ),
     );
   }
+
+  /// Hasta dos iniciales elegantes; «?» cuando no hay nombre real.
+  static String _iniciales(String nombre) {
+    final limpio = nombre.trim();
+    if (limpio.isEmpty || limpio == ProfileData.fallbackName) {
+      return '?';
+    }
+    final partes = limpio
+        .split(RegExp(r'\s+'))
+        .where((parte) => parte.isNotEmpty)
+        .toList(growable: false);
+    if (partes.isEmpty) {
+      return '?';
+    }
+    final primera = partes.first.characters.first.toUpperCase();
+    if (partes.length == 1) {
+      return primera;
+    }
+    return primera + partes[1].characters.first.toUpperCase();
+  }
+
+  /// Muestras orientativas de cada tono de piel (no representan a la persona).
+  static const Map<String, Color> _tonosPiel = <String, Color>{
+    'claro': Color(0xFFF7D9C4),
+    'medio-claro': Color(0xFFEDC2A4),
+    'medio': Color(0xFFD9A377),
+    'medio-oscuro': Color(0xFFB97C4E),
+    'oscuro': Color(0xFF7A4A2B),
+    'prefiero-no-indicarlo': StyleMateColors.line,
+  };
 }
+
+// Paleta Old Money compartida por las vistas de perfil (TASK-189). Son aliases
+// de los tokens existentes: no se redefinen colores en la pantalla.
+const Color _oldMoneyBackground = StyleMateColors.oldMoneyBackground;
+const Color _oldMoneyCream = StyleMateColors.oldMoneyCream;
+const Color _oldMoneyGold = StyleMateColors.oldMoneyGold;
+const Color _oldMoneyText = StyleMateColors.oldMoneyText;
+const Color _oldMoneyMuted = StyleMateColors.oldMoneyMuted;
+const Color _oldMoneyLine = StyleMateColors.oldMoneyLine;
+const Color _oldMoneyWine = Color(0xFF7A2E2E);
+
+BoxDecoration _oldMoneyCard({double radius = 18}) => BoxDecoration(
+  color: _oldMoneyCream,
+  borderRadius: BorderRadius.circular(radius),
+  border: Border.all(color: _oldMoneyGold.withValues(alpha: 0.55)),
+);

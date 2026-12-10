@@ -10,6 +10,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// se toma del catálogo cerrado [ProfilePreferenceCatalog], nunca de una columna
 /// inexistente. Solo los eventos confirmados alimentan las cifras; los planes
 /// nunca cuentan y el inventario total es independiente del periodo.
+///
+/// TASK-186: `periodo.serieDiaria` desglosa por día civil los usos confirmados
+/// (un evento repetido cuenta una vez por id) y los planes de `outfit_plans`.
+/// Si la consulta de planes falla, la serie se entrega con planificados en cero.
 class SupabaseStatsRemote implements StatsRemote {
   SupabaseStatsRemote({SupabaseClient? client})
     : _client = client ?? Supabase.instance.client;
@@ -17,6 +21,7 @@ class SupabaseStatsRemote implements StatsRemote {
   final SupabaseClient _client;
 
   static const String _eventos = 'outfit_usage_events';
+  static const String _planes = 'outfit_plans';
   static const String _outfits = 'saved_outfits';
   static const String _items = 'saved_outfit_items';
   static const String _garments = 'garments';
@@ -135,9 +140,23 @@ class SupabaseStatsRemote implements StatsRemote {
     try {
       final eventos = await _client
           .from(_eventos)
-          .select('outfit_id, garment_ids')
+          .select('id, outfit_id, garment_ids, fecha_uso')
           .gte('fecha_uso', desde)
           .lte('fecha_uso', hasta);
+      // TASK-186: los planes del periodo solo alimentan la serie diaria. Si la
+      // tabla no existe o la consulta falla (RLS, red, migración pendiente), la
+      // pantalla sigue funcionando con planificados en cero: no se inventan
+      // planes ni se rompe el resto de agregados.
+      var planes = <Map<String, dynamic>>[];
+      try {
+        planes = await _client
+            .from(_planes)
+            .select('fecha')
+            .gte('fecha', desde)
+            .lte('fecha', hasta);
+      } catch (_) {
+        planes = <Map<String, dynamic>>[];
+      }
       final prendas = await _client.from(_garments).select(_garmentColumns);
       final outfits = await _client.from(_outfits).select('id, criterios');
       final items = await _client.from(_items).select('outfit_id, garment_id');
@@ -168,6 +187,48 @@ class SupabaseStatsRemote implements StatsRemote {
       final numeroDias = inicio == null || fin == null
           ? null
           : fin.difference(inicio).inDays + 1;
+
+      // TASK-186: un punto por día civil del periodo consultado, sin recortar
+      // rangos largos. Los días sin actividad quedan con ceros explícitos y la
+      // fecha se itera por componentes civiles (nunca por UTC).
+      final puntosPorFecha = <String, Map<String, dynamic>>{};
+      if (inicio != null && fin != null) {
+        for (
+          var dia = inicio;
+          !dia.isAfter(fin);
+          dia = DateTime(dia.year, dia.month, dia.day + 1)
+        ) {
+          final fecha = FechaCivil.aTexto(dia);
+          puntosPorFecha[fecha] = <String, dynamic>{
+            'fecha': fecha,
+            'usos': 0,
+            'planificados': 0,
+          };
+        }
+      }
+      // Un mismo evento repetido en la respuesta cuenta una sola vez por id.
+      // Las filas sin id (contratos antiguos) se cuentan individualmente.
+      final eventosVistos = <String>{};
+      for (final evento in eventos) {
+        final id = _texto(evento, 'id');
+        if (id.isNotEmpty && !eventosVistos.add(id)) {
+          continue;
+        }
+        final punto = puntosPorFecha[_texto(evento, 'fechaUso')];
+        if (punto != null) {
+          punto['usos'] = (punto['usos'] as int) + 1;
+        }
+      }
+      for (final plan in planes) {
+        final punto = puntosPorFecha[_texto(plan, 'fecha')];
+        if (punto != null) {
+          // RN-11: un plan nunca suma a los usos confirmados.
+          punto['planificados'] = (punto['planificados'] as int) + 1;
+        }
+      }
+      final serieDiaria = List<Map<String, dynamic>>.unmodifiable(
+        puntosPorFecha.values,
+      );
 
       for (final evento in eventos) {
         final outfitId = _texto(evento, 'outfitId');
@@ -298,7 +359,13 @@ class SupabaseStatsRemote implements StatsRemote {
           'desde': desde,
           'hasta': hasta,
           'dias': numeroDias,
+          // TASK-186: la serie viaja dentro del periodo consultado.
+          'serieDiaria': serieDiaria,
         },
+        // Compatibilidad de lectura: `StatsSnapshot.fromJson` toma la serie de
+        // la raíz (stats_models.dart no se modifica en esta tarea). Es la misma
+        // lista inmutable, sin duplicar datos ni alterar otros agregados.
+        'serieDiaria': serieDiaria,
         'inventarioIndependienteDelPeriodo': true,
         'estado': eventos.isEmpty ? 'vacio' : 'listo',
         // Solo se marca tras completar todas las consultas y agregados.

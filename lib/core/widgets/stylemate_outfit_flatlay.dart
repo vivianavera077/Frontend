@@ -57,7 +57,7 @@ class StyleMateOutfitFlatlay extends StatelessWidget {
                 children: <Widget>[
                   _foto(
                     context,
-                    fotos.length > 0 ? fotos[0] : '',
+                    fotos.isNotEmpty ? fotos[0] : '',
                     'Foto principal del outfit',
                     mitad,
                     mitad,

@@ -292,23 +292,82 @@ class SerieColor {
   final bool esEstampado;
 }
 
+/// Un día de la serie diaria del M7 (TASK-184): usos confirmados y planes de
+/// ese día civil. Los planes nunca se suman a los usos (RN-11).
+@immutable
+class PuntoSerieDiaria {
+  const PuntoSerieDiaria({
+    required this.fecha,
+    required this.usos,
+    required this.planificados,
+  });
+
+  factory PuntoSerieDiaria.fromJson(Map<String, dynamic> map) {
+    final usos = _entero(map['usos']);
+    final planificados = _entero(map['planificados']);
+    return PuntoSerieDiaria(
+      fecha: _texto(map['fecha']),
+      usos: usos < 0 ? 0 : usos,
+      planificados: planificados < 0 ? 0 : planificados,
+    );
+  }
+
+  final String fecha;
+  final int usos;
+  final int planificados;
+
+  bool get sinActividad => usos == 0 && planificados == 0;
+}
+
+/// Parseo tolerante de `serieDiaria`: si falta o trae filas inválidas se
+/// conserva lo válido (o una lista vacía) sin romper la instantánea.
+List<PuntoSerieDiaria> _serieDiariaDe(Object? crudos) {
+  if (crudos is! List) {
+    return const <PuntoSerieDiaria>[];
+  }
+  final puntos = <PuntoSerieDiaria>[];
+  for (final crudo in crudos) {
+    final mapa = _mapa(crudo);
+    if (mapa == null) {
+      continue;
+    }
+    final punto = PuntoSerieDiaria.fromJson(mapa);
+    if (punto.fecha.isEmpty || FechaCivil.desdeTexto(punto.fecha) == null) {
+      continue;
+    }
+    puntos.add(punto);
+  }
+  return List<PuntoSerieDiaria>.unmodifiable(puntos);
+}
+
 @immutable
 class StatsPeriodo {
   const StatsPeriodo({
     required this.desde,
     required this.hasta,
     required this.dias,
+    this.serieDiaria = const <PuntoSerieDiaria>[],
   });
 
-  factory StatsPeriodo.fromJson(Map<String, dynamic> map) => StatsPeriodo(
+  factory StatsPeriodo.fromJson(
+    Map<String, dynamic> map, {
+    List<PuntoSerieDiaria> serieDiaria = const <PuntoSerieDiaria>[],
+  }) => StatsPeriodo(
     desde: _texto(map['desde']),
     hasta: _texto(map['hasta']),
     dias: map['dias'] is int ? map['dias'] as int : null,
+    serieDiaria: serieDiaria,
   );
 
   final String desde;
   final String hasta;
   final int? dias;
+
+  /// Desglose diario del periodo. Se guarda junto al periodo para que un
+  /// adaptador que reconstruya la instantánea copiando `periodo`
+  /// (`StyleMateStatsSnapshot`) no pierda la serie; `StatsSnapshot.serieDiaria`
+  /// la expone.
+  final List<PuntoSerieDiaria> serieDiaria;
 }
 
 /// Instantánea de agregados devuelta por `GET /api/v1/stats`. Se construye solo
@@ -370,6 +429,7 @@ class StatsSnapshot {
       ocasiones: serie('ocasiones', 'ocasion'),
       periodo: StatsPeriodo.fromJson(
         _mapa(raiz['periodo']) ?? <String, dynamic>{},
+        serieDiaria: _serieDiariaDe(raiz['serieDiaria']),
       ),
       inventarioIndependienteDelPeriodo: _booleano(
         raiz['inventarioIndependienteDelPeriodo'],
@@ -391,6 +451,10 @@ class StatsSnapshot {
   final bool inventarioIndependienteDelPeriodo;
   final String estado;
   final String actualizadoEn;
+
+  /// Serie diaria del periodo consultado (TASK-184). Lista vacía si el backend
+  /// no la envió; nunca se inventan puntos.
+  List<PuntoSerieDiaria> get serieDiaria => periodo.serieDiaria;
 
   /// El backend confirma cero usos: se muestran cifras reales y el texto
   /// pedagógico en los gráficos, nunca datos de demostración.

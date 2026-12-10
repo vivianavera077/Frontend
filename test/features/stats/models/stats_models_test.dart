@@ -178,4 +178,82 @@ void main() {
       expect(resumen.first.valor, 5);
     });
   });
+
+  group('serie diaria (TASK-184)', () {
+    test('parsea {fecha, usos, planificados} sin mezclar planes y usos', () {
+      final snapshot = StatsSnapshot.fromJson(<String, dynamic>{
+        'totales': <String, dynamic>{'prendasActuales': 1},
+        'periodo': <String, dynamic>{
+          'desde': '2026-12-01',
+          'hasta': '2026-12-02',
+          'dias': 2,
+        },
+        'serieDiaria': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'fecha': '2026-12-01',
+            'usos': 0,
+            'planificados': 1,
+          },
+          <String, dynamic>{
+            'fecha': '2026-12-02',
+            'usos': 2,
+            'planificados': 0,
+          },
+        ],
+      });
+
+      expect(snapshot.serieDiaria, hasLength(2));
+      expect(snapshot.serieDiaria.first.fecha, '2026-12-01');
+      expect(snapshot.serieDiaria.first.usos, 0);
+      expect(snapshot.serieDiaria.first.planificados, 1);
+      expect(snapshot.serieDiaria.last.usos, 2);
+      expect(snapshot.periodo.serieDiaria, snapshot.serieDiaria);
+    });
+
+    test('ausente o inválida no rompe: conserva solo lo válido', () {
+      final ausente = StatsSnapshot.fromJson(estadisticasDePrueba());
+      expect(ausente.serieDiaria, isEmpty);
+
+      final noEsLista = StatsSnapshot.fromJson(<String, dynamic>{
+        ...estadisticasDePrueba(),
+        'serieDiaria': 'no-es-lista',
+      });
+      expect(noEsLista.serieDiaria, isEmpty);
+
+      final mixta = StatsSnapshot.fromJson(<String, dynamic>{
+        ...estadisticasDePrueba(),
+        'serieDiaria': <Object?>[
+          <String, dynamic>{'fecha': '2026-12-01', 'usos': 1},
+          <String, dynamic>{'usos': 5},
+          'texto',
+          <String, dynamic>{'fecha': '2026-13-40', 'usos': 2},
+          <String, dynamic>{
+            'fecha': '2026-12-02',
+            'usos': -3,
+            'planificados': -1,
+          },
+        ],
+      });
+      expect(mixta.serieDiaria, hasLength(2));
+      expect(mixta.serieDiaria.last.usos, 0);
+      expect(mixta.serieDiaria.last.planificados, 0);
+    });
+
+    test('acepta el envoltorio data y ceros explícitos', () {
+      final envuelto = StatsSnapshot.fromJson(<String, dynamic>{
+        'data': <String, dynamic>{
+          ...estadisticasDePrueba(),
+          'serieDiaria': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'fecha': '2026-12-01',
+              'usos': 0,
+              'planificados': 0,
+            },
+          ],
+        },
+      });
+      expect(envuelto.serieDiaria, hasLength(1));
+      expect(envuelto.serieDiaria.single.sinActividad, isTrue);
+    });
+  });
 }

@@ -1,15 +1,28 @@
 // Fotos reales mediante StyleMatePhoto con URLs firmadas.
 // TASK-009/TASK-047: `flutter.Icons` evita el glifo incorrecto de material_ui.
+// TASK-183: presentación Old Money (fondo crema, dorado, texto oscuro) sin
+// cambiar datos, acciones ni estados del M6/M7.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' as flutter show Icons;
 import 'package:material_ui/material_ui.dart';
+import 'package:stylemate/core/theme/stylemate_colors.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
 import 'package:stylemate/core/widgets/stylemate_photo.dart';
 import 'package:stylemate/features/history/models/history_models.dart';
 
-/// Franja lavanda con borde izquierdo violeta acordada para todos los avisos
-/// del M6 (errores, éxitos y repetición). El error nunca es rojo y nunca se
-/// muestran códigos, UUID ni rutas.
+const Color _oro = StyleMateColors.oldMoneyGold;
+const Color _texto = StyleMateColors.oldMoneyText;
+const Color _crema = StyleMateColors.oldMoneyCream;
+const Color _linea = StyleMateColors.oldMoneyLine;
+const Color _apagado = StyleMateColors.oldMoneyMuted;
+
+/// Café oscuro del chip «Usado» (TASK-188). Es un tono local de presentación
+/// Old Money; no redefine ni sustituye los tokens compartidos.
+const Color _cafeOscuro = Color(0xFF3B2E23);
+
+/// Franja de aviso del M6 (errores, éxitos y repetición) en clave Old Money:
+/// fondo crema, borde izquierdo dorado y texto oscuro. El error nunca es rojo
+/// y nunca se muestran códigos, UUID ni rutas.
 class HistorialFranja extends StatelessWidget {
   const HistorialFranja({
     super.key,
@@ -41,11 +54,11 @@ class HistorialFranja extends StatelessWidget {
         margin: EdgeInsets.only(bottom: compacta ? 8 : 12),
         padding: EdgeInsets.all(compacta ? 10 : 12),
         decoration: BoxDecoration(
-          color: StyleMateTheme.secondary,
+          color: _crema,
           borderRadius: BorderRadius.circular(14),
-          border: const Border(
-            left: BorderSide(color: StyleMateTheme.primary, width: 4),
-          ),
+          // Un solo borde lateral dorado: con borderRadius no se pueden
+          // combinar varios lados de colores distintos.
+          border: const Border(left: BorderSide(color: _oro, width: 4)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -54,11 +67,7 @@ class HistorialFranja extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (icono != null) ...[
-                  Icon(
-                    icono,
-                    size: compacta ? 15 : 18,
-                    color: StyleMateTheme.primary,
-                  ),
+                  Icon(icono, size: compacta ? 15 : 18, color: _oro),
                   SizedBox(width: compacta ? 6 : 8),
                 ],
                 Expanded(
@@ -66,7 +75,7 @@ class HistorialFranja extends StatelessWidget {
                     texto,
                     style: TextStyle(
                       fontSize: compacta ? 11 : 12,
-                      color: StyleMateTheme.contrast,
+                      color: _texto,
                       height: 1.4,
                     ),
                   ),
@@ -88,9 +97,8 @@ class HistorialFranja extends StatelessWidget {
   }
 }
 
-/// Acción de fila unificada de TASK-047: 12 px, `height: 1.3`, w500, color
-/// `contrast`, icono de 16 px en violeta, mínimo 48 px, texto envuelto y sin
-/// `ellipsis`. No se crea un estilo paralelo para M6.
+/// Acción de fila unificada del M6: 12 px, `height: 1.3`, w500, texto oscuro,
+/// icono de 16 px dorado, mínimo 48 px, texto envuelto y sin `ellipsis`.
 class HistorialFilaBoton extends StatelessWidget {
   const HistorialFilaBoton({
     super.key,
@@ -123,7 +131,7 @@ class HistorialFilaBoton extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icono, size: 16, color: StyleMateTheme.primary),
+                Icon(icono, size: 16, color: _oro),
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(
@@ -132,7 +140,7 @@ class HistorialFilaBoton extends StatelessWidget {
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
                       height: 1.3,
-                      color: StyleMateTheme.contrast,
+                      color: _texto,
                     ),
                   ),
                 ),
@@ -146,6 +154,12 @@ class HistorialFilaBoton extends StatelessWidget {
 }
 
 /// Chip de estado literal del contrato: icono **y** texto, nunca solo color.
+/// Se conservan las diferencias significativas entre estados.
+///
+/// TASK-188: presentación Old Money en píldora.
+/// - `Usado`: fondo café oscuro, texto crema.
+/// - `Planificado`: fondo dorado, texto oscuro.
+/// - `Guardado`: contorno dorado sobre crema, texto oscuro legible.
 class HistorialEstadoChip extends StatelessWidget {
   const HistorialEstadoChip({super.key, required this.estado});
 
@@ -158,34 +172,48 @@ class HistorialEstadoChip extends StatelessWidget {
       EstadoHistorial.usado => flutter.Icons.check_circle,
       EstadoHistorial.guardado => flutter.Icons.bookmark_border,
     };
-    final color = estado == EstadoHistorial.usado
-        ? StyleMateTheme.contrast
-        : StyleMateTheme.primary;
+    final (Color fondo, Color texto, Color borde) = switch (estado) {
+      EstadoHistorial.usado => (_cafeOscuro, _crema, _cafeOscuro),
+      EstadoHistorial.planificado => (_oro, _texto, _oro),
+      EstadoHistorial.guardado => (_crema, _texto, _oro),
+    };
     return Semantics(
       container: true,
       label: 'Estado: ${estado.etiqueta.toLowerCase()}',
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icono, size: 16, color: color),
-          const SizedBox(width: 4),
-          Text(
-            estado.etiqueta,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: color,
-              height: 1.3,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: fondo,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: borde),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icono, size: 14, color: texto),
+            const SizedBox(width: 4),
+            Text(
+              estado.etiqueta,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: texto,
+                height: 1.2,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
-/// Miniatura real resuelta desde el inventario propio. Sin foto, fondo lavanda
+/// Miniatura real resuelta desde el inventario propio. Sin foto, fondo neutro
 /// y glifo; nunca se inventa una imagen ni se reutiliza la de otra cuenta.
+///
+/// TASK-188: admite ajuste y colores de la caja como parámetros de estilo
+/// opcionales; los valores por defecto conservan el aspecto usado por el
+/// detalle y el calendario.
 class HistorialMiniatura extends StatelessWidget {
   const HistorialMiniatura({
     super.key,
@@ -193,12 +221,18 @@ class HistorialMiniatura extends StatelessWidget {
     required this.etiqueta,
     this.tamano = 48,
     this.disponible = true,
+    this.ajuste = BoxFit.cover,
+    this.colorFondo = StyleMateColors.oldMoneyPhotoBackground,
+    this.colorBorde = _linea,
   });
 
   final String? foto;
   final String etiqueta;
   final double tamano;
   final bool disponible;
+  final BoxFit ajuste;
+  final Color colorFondo;
+  final Color colorBorde;
 
   @override
   Widget build(BuildContext context) {
@@ -207,15 +241,24 @@ class HistorialMiniatura extends StatelessWidget {
       label: disponible
           ? etiqueta
           : '$etiqueta. Esta prenda ya no está disponible.',
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: SizedBox(
-          width: tamano,
-          height: tamano,
-          child: StyleMatePhoto(
-            imageUrl: url,
-            semanticLabel: etiqueta,
-            cacheWidth: (tamano * 2).round(),
+      child: Container(
+        decoration: BoxDecoration(
+          color: colorFondo,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: colorBorde),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(11),
+          child: SizedBox(
+            width: tamano,
+            height: tamano,
+            child: StyleMatePhoto(
+              imageUrl: url,
+              semanticLabel: etiqueta,
+              fit: ajuste,
+              cacheWidth: (tamano * 2).round(),
+              backgroundColor: colorFondo,
+            ),
           ),
         ),
       ),
@@ -223,11 +266,13 @@ class HistorialMiniatura extends StatelessWidget {
   }
 }
 
-/// Indicadores de la celda del calendario: un círculo con contorno =
-/// planificado y una flecha = usado. Un solo glifo por tipo, sin duplicar
-/// marcadores cuando el día tiene plan y uso. La forma distingue los estados
-/// sin depender solo del color (TASK-055 §4.2) y la celda conserva su etiqueta
-/// semántica con el detalle.
+/// Marcadores de la celda del calendario en clave Old Money:
+/// - dorado relleno = Planificado,
+/// - oscuro relleno = Usado.
+///
+/// La forma y el texto de la celda acompañan al color, nunca depende solo de
+/// él. Las claves estables `indicador-planificado` / `indicador-usado` se usan
+/// en pruebas y en la leyenda.
 class IndicadorCalendario extends StatelessWidget {
   const IndicadorCalendario({
     super.key,
@@ -248,21 +293,22 @@ class IndicadorCalendario extends StatelessWidget {
             key: const ValueKey<String>('indicador-planificado'),
             width: 8,
             height: 8,
-            decoration: BoxDecoration(
+            decoration: const BoxDecoration(
               shape: BoxShape.circle,
-              color: StyleMateTheme.complementary,
-              border: Border.all(color: StyleMateTheme.primary, width: 1.4),
+              color: _oro,
             ),
           ),
-        if (usados > 0) ...[
-          if (planificados > 0) const SizedBox(width: 2),
-          Icon(
-            flutter.Icons.arrow_forward,
+        if (planificados > 0 && usados > 0) const SizedBox(width: 3),
+        if (usados > 0)
+          Container(
             key: const ValueKey<String>('indicador-usado'),
-            size: 9,
-            color: StyleMateTheme.primary,
+            width: 8,
+            height: 8,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              color: _texto,
+            ),
           ),
-        ],
       ],
     );
   }
@@ -270,9 +316,8 @@ class IndicadorCalendario extends StatelessWidget {
 
 /// Selector segmentado «Semana / Mes» del calendario. Conserva 48 px de área
 /// táctil por segmento, tipografía con tracking suave y las claves estables
-/// `calendario-semana` / `calendario-mes` que usan las pruebas y la semántica.
-/// Ambos segmentos comparten el ancho del texto más largo, sin check ni adorno:
-/// el seleccionado solo se colorea.
+/// `calendario-semana` / `calendario-mes`. Ambos segmentos comparten el ancho
+/// del texto más largo; el seleccionado se rellena de dorado.
 class HistorialVistaSelector extends StatelessWidget {
   const HistorialVistaSelector({
     super.key,
@@ -303,9 +348,9 @@ class HistorialVistaSelector extends StatelessWidget {
             key: const ValueKey<String>('calendario-selector-vista'),
             padding: const EdgeInsets.symmetric(horizontal: 4),
             decoration: BoxDecoration(
-              color: StyleMateTheme.surfaceVariant,
+              color: _crema,
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: StyleMateTheme.line),
+              border: Border.all(color: _linea),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -344,7 +389,7 @@ class HistorialVistaSelector extends StatelessWidget {
                 alignment: Alignment.center,
                 decoration: seleccionado
                     ? BoxDecoration(
-                        color: StyleMateTheme.secondary,
+                        color: _oro,
                         borderRadius: BorderRadius.circular(999),
                       )
                     : null,
@@ -359,9 +404,7 @@ class HistorialVistaSelector extends StatelessWidget {
                         : FontWeight.w500,
                     letterSpacing: 0.5,
                     height: 1.2,
-                    color: seleccionado
-                        ? StyleMateTheme.contrast
-                        : StyleMateTheme.muted,
+                    color: seleccionado ? _texto : _apagado,
                   ),
                 ),
               ),
@@ -395,9 +438,10 @@ class HistorialVistaSelector extends StatelessWidget {
   }
 }
 
-/// Segmento compacto de la pestaña Historial (Historial / Calendario /
-/// Estadísticas). Se muestran los tres en una sola línea; el área táctil
-/// conserva 48 px aunque la píldora visual sea más pequeña que un chip.
+/// Segmento compacto de la pestaña Historial (Lista / Calendario /
+/// Estadísticas). Se muestran en una sola línea; el área táctil conserva 48 px
+/// aunque la píldora visual sea más pequeña que un chip. El seleccionado va en
+/// dorado con texto oscuro.
 class HistorialSegmento extends StatelessWidget {
   const HistorialSegmento({
     super.key,
@@ -433,19 +477,15 @@ class HistorialSegmento extends StatelessWidget {
                 alignment: Alignment.center,
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 decoration: BoxDecoration(
-                  color: seleccionado
-                      ? StyleMateTheme.secondary
-                      : StyleMateTheme.complementary,
+                  color: seleccionado ? _oro : _crema,
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
-                    color: seleccionado
-                        ? StyleMateTheme.primary
-                        : StyleMateTheme.line,
-                    width: seleccionado ? 1.5 : 1,
+                    color: seleccionado ? _oro : _linea,
+                    width: 1,
                   ),
                 ),
-                // TASK-138: sin FittedBox por segmento; los tres comparten el
-                // mismo tamaño de letra y solo se recortan si no hay ancho.
+                // TASK-138: sin FittedBox por segmento; los segmentos comparten
+                // el mismo tamaño de letra y solo se recortan si no hay ancho.
                 child: Text(
                   etiqueta,
                   maxLines: 1,
@@ -458,7 +498,7 @@ class HistorialSegmento extends StatelessWidget {
                         ? FontWeight.w600
                         : FontWeight.w500,
                     letterSpacing: 0.2,
-                    color: StyleMateTheme.contrast,
+                    color: seleccionado ? _texto : _apagado,
                     height: 1.2,
                   ),
                 ),

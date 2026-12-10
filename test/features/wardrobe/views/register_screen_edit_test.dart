@@ -99,25 +99,22 @@ Future<void> pumpEdit(WidgetTester tester, RegisterViewModel vm) async {
   await tester.pumpAndSettle();
 }
 
-/// Elige rojo desde la rueda de tonalidad (sin HEX). En edición la prenda ya
-/// tiene color, así que la tarjeta ofrece «Cambiar color»; sin color, «Elegir
-/// color».
+/// Escribe rojo en el diálogo de color y lo confirma con «Aceptar».
 Future<void> _elegirRojo(WidgetTester tester) async {
   await tester.ensureVisible(
-    find.byKey(const ValueKey<String>('register-color')),
+    find.byKey(const ValueKey<String>('register-analisis-color')),
   );
-  await tester.pumpAndSettle();
-  final corregir = find.byKey(const ValueKey<String>('register-color-correct'));
-  final elegir = find.byKey(const ValueKey<String>('register-color-pick'));
-  await tester.tap(corregir.evaluate().isNotEmpty ? corregir : elegir);
-  await tester.pumpAndSettle();
-  final rueda = tester.getRect(
-    find.byKey(const ValueKey<String>('register-color-wheel')),
-  );
-  await tester.tapAt(rueda.center + Offset(rueda.width / 2 - 8, 0));
   await tester.pumpAndSettle();
   await tester.tap(
-    find.byKey(const ValueKey<String>('register-color-wheel-use')),
+    find.byKey(const ValueKey<String>('register-analisis-color')),
+  );
+  await tester.pumpAndSettle();
+  await tester.enterText(
+    find.byKey(const ValueKey<String>('register-analisis-color-campo')),
+    'Rojo',
+  );
+  await tester.tap(
+    find.byKey(const ValueKey<String>('register-analisis-color-aceptar')),
   );
   await tester.pumpAndSettle();
 }
@@ -146,11 +143,11 @@ void main() {
       );
       // Categoría por chips y tarjeta de color, igual que en el registro.
       expect(
-        find.byKey(const ValueKey<String>('register-categoria')),
+        find.byKey(const ValueKey<String>('register-analisis-categoria')),
         findsOneWidget,
       );
       expect(
-        find.byKey(const ValueKey<String>('register-color')),
+        find.byKey(const ValueKey<String>('register-analisis-color')),
         findsOneWidget,
       );
       // El resto del formulario no se muestra.
@@ -166,6 +163,8 @@ void main() {
       ]) {
         expect(find.byKey(ValueKey<String>(key)), findsNothing, reason: key);
       }
+      // TASK-193: la subcategoría ya no se muestra al editar.
+      expect(find.text('Subcategoría'), findsNothing);
       // «Guardar» dentro del formulario, después de color y categoría.
       final guardar = find.byKey(const ValueKey<String>('register-guardar'));
       expect(guardar, findsOneWidget);
@@ -173,7 +172,9 @@ void main() {
         tester.getTopLeft(guardar).dy,
         greaterThan(
           tester
-              .getTopLeft(find.byKey(const ValueKey<String>('register-color')))
+              .getTopLeft(
+                find.byKey(const ValueKey<String>('register-analisis-color')),
+              )
               .dy,
         ),
       );
@@ -182,7 +183,9 @@ void main() {
         greaterThan(
           tester
               .getTopLeft(
-                find.byKey(const ValueKey<String>('register-categoria')),
+                find.byKey(
+                  const ValueKey<String>('register-analisis-categoria'),
+                ),
               )
               .dy,
         ),
@@ -232,10 +235,23 @@ void main() {
       );
       await pumpEdit(tester, vm);
 
-      // Cambia la categoría por error de elección: chips manuales.
-      final chip = find.text('Faldas');
-      await tester.ensureVisible(chip);
-      await tester.tap(chip);
+      // Cambia la categoría por error de elección: lápiz + diálogo de texto.
+      final lapiz = find.byKey(
+        const ValueKey<String>('register-analisis-categoria'),
+      );
+      await tester.ensureVisible(lapiz);
+      await tester.pumpAndSettle();
+      await tester.tap(lapiz);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('register-analisis-categoria-campo')),
+        'Faldas',
+      );
+      await tester.tap(
+        find.byKey(
+          const ValueKey<String>('register-analisis-categoria-aceptar'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(vm.form.categoria, 'faldas');
 
@@ -272,27 +288,24 @@ void main() {
       await pumpEdit(tester, vm);
 
       await tester.ensureVisible(
-        find.byKey(const ValueKey<String>('register-color')),
+        find.byKey(const ValueKey<String>('register-analisis-color')),
       );
       await tester.pumpAndSettle();
       await tester.tap(
-        find.byKey(const ValueKey<String>('register-color-write')),
+        find.byKey(const ValueKey<String>('register-analisis-color')),
       );
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.byKey(const ValueKey<String>('register-color-custom')),
+        find.byKey(const ValueKey<String>('register-analisis-color-campo')),
         'Verde agua',
       );
       await tester.tap(
-        find.byKey(const ValueKey<String>('register-color-custom-use')),
+        find.byKey(const ValueKey<String>('register-analisis-color-aceptar')),
       );
       await tester.pumpAndSettle();
 
       expect(vm.form.color, 'Verde agua');
-      expect(
-        find.byKey(const ValueKey<String>('register-color-seleccionado')),
-        findsOneWidget,
-      );
+      expect(vm.form.colorId, 'verde-agua');
       expect(find.textContaining('#'), findsNothing);
 
       final guardar = find.byKey(const ValueKey<String>('register-guardar'));
@@ -305,6 +318,9 @@ void main() {
       expect(service.insertCalls, 0);
       expect(service.ultimosCampos?['color'], 'Verde agua');
       expect(service.ultimosCampos?['color_dominante'], 'verde-agua');
+      // TASK-193: la subcategoría histórica («tenis») no se muestra ni se
+      // toca; el UPDATE la conserva tal cual.
+      expect(service.ultimosCampos?['subcategoria'], 'tenis');
     });
   });
 }

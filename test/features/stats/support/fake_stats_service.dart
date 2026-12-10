@@ -38,6 +38,19 @@ class FakeStatsService implements StatsService {
   }
 }
 
+/// Serie diaria sintética de 30 días (noviembre de 2026) con usos y planes
+/// alternados. Solo para pruebas del gráfico.
+List<Map<String, dynamic>> serieDiariaDePrueba({int dias = 30}) {
+  return <Map<String, dynamic>>[
+    for (var i = 0; i < dias; i++)
+      <String, dynamic>{
+        'fecha': '2026-11-${(i + 1).toString().padLeft(2, '0')}',
+        'usos': i % 4 == 0 ? 0 : i % 3,
+        'planificados': i % 5 == 0 ? 1 : 0,
+      },
+  ];
+}
+
 /// Dataset sintético con la forma exacta del contrato v4 §4 / TASK-060.
 /// No procede de ninguna cuenta real ni se usa fuera de pruebas.
 Map<String, dynamic> estadisticasDePrueba({
@@ -50,6 +63,8 @@ Map<String, dynamic> estadisticasDePrueba({
   List<Map<String, dynamic>>? categorias,
   List<Map<String, dynamic>>? coloresRegistrados,
   List<Map<String, dynamic>>? coloresUsados,
+  List<Map<String, dynamic>>? serieDiaria,
+  bool conSerieDiaria = false,
 }) {
   return <String, dynamic>{
     'totales': <String, dynamic>{
@@ -132,6 +147,7 @@ Map<String, dynamic> estadisticasDePrueba({
       'hasta': '2026-11-28',
       'dias': 30,
     },
+    if (conSerieDiaria) 'serieDiaria': serieDiaria ?? serieDiariaDePrueba(),
     'inventarioIndependienteDelPeriodo': true,
     'estado': estado,
     'actualizadoEn': '2026-11-28T10:30:00.000Z',
@@ -148,6 +164,8 @@ StatsSnapshot snapshotDePrueba({
   List<Map<String, dynamic>>? categorias,
   List<Map<String, dynamic>>? coloresRegistrados,
   List<Map<String, dynamic>>? coloresUsados,
+  List<Map<String, dynamic>>? serieDiaria,
+  bool conSerieDiaria = false,
 }) => StatsSnapshot.fromJson(
   estadisticasDePrueba(
     prendas: prendas,
@@ -159,5 +177,7 @@ StatsSnapshot snapshotDePrueba({
     categorias: categorias,
     coloresRegistrados: coloresRegistrados,
     coloresUsados: coloresUsados,
+    serieDiaria: serieDiaria,
+    conSerieDiaria: conSerieDiaria,
   ),
 );

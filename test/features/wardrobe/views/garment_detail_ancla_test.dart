@@ -63,13 +63,10 @@ void main() {
 
     final boton = find.byKey(const ValueKey<String>('garment-combinar'));
     expect(boton, findsOneWidget);
-    // TASK-125: el robotito indica que el asistente genera el outfit; la
-    // acción se conserva por semántica.
+    // TASK-197: la estrella Old Money identifica al asistente; la acción se
+    // conserva por semántica.
     expect(
-      find.descendant(
-        of: boton,
-        matching: find.byIcon(Icons.smart_toy_outlined),
-      ),
+      find.descendant(of: boton, matching: find.byIcon(Icons.auto_awesome)),
       findsOneWidget,
     );
     // Las acciones quedan debajo de la ficha, no pegadas a la foto.

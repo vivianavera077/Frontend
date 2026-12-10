@@ -1721,7 +1721,10 @@ class OutfitResultsViewModel extends ChangeNotifier {
     _resultado = generado;
     _resultadoOriginal = generado;
     _hayCambios = false;
-    _vistas.addAll(generado.outfits.map(OutfitEngine.firmaCompleta));
+    // Solo se excluye la propuesta mostrada; el resto queda para «Otra».
+    if (generado.outfits.isNotEmpty) {
+      _vistas.add(OutfitEngine.firmaCompleta(generado.outfits.first));
+    }
     _estado = switch (generado.estado) {
       EstadoGeneracion.listo => EstadoResultados.listo,
       EstadoGeneracion.insuficiente => EstadoResultados.insuficiente,

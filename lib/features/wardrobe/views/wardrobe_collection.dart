@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:stylemate/core/theme/stylemate_theme.dart';
 
 /// Cuadrícula uniforme de 2 columnas para «Mi armario» (TASK-105).
 class WardrobeCollection extends StatelessWidget {
@@ -20,9 +21,7 @@ class WardrobeCollection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final allItems = <Widget>[
-      ...children,
-    ];
+    final allItems = <Widget>[...children];
     if (featured != null) {
       allItems.insert(0, featured!);
     }
@@ -39,7 +38,7 @@ class WardrobeCollection extends StatelessWidget {
               style: const TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF4A148C),
+                color: StyleMateTheme.contrast,
               ),
               softWrap: true,
             ),

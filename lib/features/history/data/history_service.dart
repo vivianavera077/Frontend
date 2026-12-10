@@ -161,10 +161,16 @@ class HttpHistoryRemote implements HistoryRemote {
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       String? codigo;
+      String? mensaje;
       try {
         final error = jsonDecode(response.body);
         if (error is Map && error['error'] is Map) {
-          codigo = (error['error'] as Map)['code']?.toString();
+          final detalle = error['error'] as Map;
+          codigo = detalle['code']?.toString();
+          final texto = detalle['message'];
+          if (texto is String) {
+            mensaje = texto.trim();
+          }
         }
       } catch (_) {
         // No exponer respuesta técnica; se conserva el error sanitizado.
@@ -174,6 +180,13 @@ class HttpHistoryRemote implements HistoryRemote {
           HistoryMessages.conjuntoIncompleto,
           code: 'CONJUNTO_INCOMPLETO',
         );
+      }
+      // TASK-209: el rechazo por repetición conserva solo el mensaje seguro del
+      // backend (fecha mínima y umbral); el resto del cuerpo se descarta.
+      if (codigo == 'PLAN_ANTES_DEL_LIMITE' &&
+          mensaje != null &&
+          mensaje.isNotEmpty) {
+        throw HistoryServiceException(mensaje, code: 'PLAN_ANTES_DEL_LIMITE');
       }
       throw const HistoryServiceException(HistoryMessages.generic);
     }

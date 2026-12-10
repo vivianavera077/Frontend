@@ -112,6 +112,10 @@ void main() {
       await tester.pumpWidget(_app(vm));
       await tester.pumpAndSettle();
 
+      // TASK-185: la rotación («75 %») vive en el segmento «Uso».
+      await tester.tap(find.byKey(const ValueKey('stats-subtab-uso')));
+      await tester.pumpAndSettle();
+
       servicio.error = const StatsServiceException(StatsMessages.connection);
       await vm.actualizar();
       await tester.pumpAndSettle();
@@ -193,6 +197,9 @@ void main() {
       final servicio = FakeStatsService(snapshot: snapshotDePrueba());
       final vm = EstadisticasViewModel(service: servicio, hoy: '2026-11-28');
       await tester.pumpWidget(_app(vm));
+      await tester.pumpAndSettle();
+      // TASK-185: la rotación («75 %») vive en el segmento «Uso».
+      await tester.tap(find.byKey(const ValueKey('stats-subtab-uso')));
       await tester.pumpAndSettle();
       expect(find.text('75 %'), findsWidgets);
 

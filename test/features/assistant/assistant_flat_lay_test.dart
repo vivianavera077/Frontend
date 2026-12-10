@@ -1,7 +1,6 @@
-import 'dart:math' as math;
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:stylemate/core/widgets/stylemate_photo.dart';
 import 'package:stylemate/features/assistant/widgets/assistant_flat_lay.dart';
 import 'package:stylemate/features/outfit/engine/outfit_proposal.dart';
 
@@ -16,7 +15,12 @@ Future<void> _montar(
     MaterialApp(
       home: Scaffold(
         body: Center(
-          child: SizedBox(width: 360, child: AssistantFlatLay(piezas: piezas)),
+          child: SingleChildScrollView(
+            child: SizedBox(
+              width: 360,
+              child: AssistantFlatLay(piezas: piezas),
+            ),
+          ),
         ),
       ),
     ),
@@ -26,100 +30,100 @@ Future<void> _montar(
 
 Finder _clave(String clave) => find.byKey(ValueKey<String>(clave));
 
-/// Caja envolvente real de una pieza, aplicando su rotación si la tiene.
-Rect _aabb(WidgetTester tester, Finder finder) {
-  final box = tester.renderObject<RenderBox>(finder);
-  final puntos = <Offset>[
-    for (final local in <Offset>[
-      Offset.zero,
-      Offset(box.size.width, 0),
-      Offset(0, box.size.height),
-      box.size.bottomRight(Offset.zero),
-    ])
-      box.localToGlobal(local),
-  ];
-  final xs = puntos.map((punto) => punto.dx);
-  final ys = puntos.map((punto) => punto.dy);
-  return Rect.fromLTRB(
-    xs.reduce(math.min),
-    ys.reduce(math.min),
-    xs.reduce(math.max),
-    ys.reduce(math.max),
-  );
+/// Rectángulos de las celdas en orden de lectura (arriba→abajo, izquierda→derecha).
+List<Rect> _enOrdenDeLectura(WidgetTester tester, List<String> claves) {
+  final rects = <String, Rect>{
+    for (final clave in claves) clave: tester.getRect(_clave(clave)),
+  };
+  final ordenadas = rects.keys.toList()
+    ..sort((a, b) {
+      final porArriba = rects[a]!.top.round().compareTo(rects[b]!.top.round());
+      return porArriba != 0
+          ? porArriba
+          : rects[a]!.left.round().compareTo(rects[b]!.left.round());
+    });
+  return <Rect>[for (final clave in ordenadas) rects[clave]!];
 }
 
 void main() {
-  testWidgets('columna central en silueta: ordenada, centrada y unida', (
+  testWidgets('cuadrícula de dos columnas en orden de revista', (tester) async {
+    await _montar(tester, <AssistantFlatLayPieza>[
+      _pieza(RolPrenda.accesorio, posicion: 1),
+      _pieza(RolPrenda.calzado),
+      _pieza(RolPrenda.superior),
+      _pieza(RolPrenda.inferior),
+      _pieza(RolPrenda.accesorio),
+      _pieza(RolPrenda.cartera),
+      _pieza(RolPrenda.chaqueta),
+    ]);
+
+    expect(find.byType(GridView), findsOneWidget);
+    final rects = _enOrdenDeLectura(tester, <String>[
+      'asistente-flatlay-superior-0',
+      'asistente-flatlay-chaqueta-0',
+      'asistente-flatlay-cartera-0',
+      'asistente-flatlay-inferior-0',
+      'asistente-flatlay-accesorio-0',
+      'asistente-flatlay-calzado-0',
+      'asistente-flatlay-accesorio-1',
+    ]);
+    expect(rects, hasLength(7));
+    // Dos columnas exactas: solo dos posiciones horizontales distintas.
+    expect(rects.map((rect) => rect.left.round()).toSet(), hasLength(2));
+    // La primera fila contiene la blusa y la chaqueta.
+    expect(rects[0].top, rects[1].top);
+    expect(rects[0].left, lessThan(rects[1].left));
+  });
+
+  testWidgets('imágenes centradas con BoxFit.contain y sin fondo de tarjeta', (
     tester,
   ) async {
     await _montar(tester, <AssistantFlatLayPieza>[
       _pieza(RolPrenda.superior),
-      _pieza(RolPrenda.inferior),
       _pieza(RolPrenda.calzado),
     ]);
 
-    final lienzo = tester.getRect(_clave('asistente-flatlay'));
-    final superior = tester.getRect(_clave('asistente-flatlay-superior-0'));
-    final inferior = tester.getRect(_clave('asistente-flatlay-inferior-0'));
-    final calzado = tester.getRect(_clave('asistente-flatlay-calzado-0'));
-
-    // Blusa arriba, short justo debajo y zapatos al final.
-    expect(superior.top, lessThan(inferior.top));
-    expect(inferior.top, lessThan(calzado.top));
-    // Sin hueco grande entre las tres: se solapan o quedan a menos de 1 dp.
-    expect(inferior.top, lessThanOrEqualTo(superior.bottom + 1));
-    expect(calzado.top, lessThanOrEqualTo(inferior.bottom + 1));
-
-    // Silueta centrada horizontalmente.
-    expect(
-      superior.center.dx,
-      moreOrLessEquals(lienzo.center.dx, epsilon: 0.5),
+    final fotos = tester.widgetList<StyleMatePhoto>(
+      find.descendant(
+        of: find.byType(AssistantFlatLay),
+        matching: find.byType(StyleMatePhoto),
+      ),
     );
-    expect(
-      inferior.center.dx,
-      moreOrLessEquals(lienzo.center.dx, epsilon: 0.5),
-    );
-    expect(calzado.center.dx, moreOrLessEquals(lienzo.center.dx, epsilon: 0.5));
-
-    // TASK-145: la silueta sube un poco; el margen superior es menor.
-    final arriba = superior.top - lienzo.top;
-    final abajo = lienzo.bottom - calzado.bottom;
-    expect(arriba, lessThan(abajo));
+    expect(fotos, hasLength(2));
+    for (final foto in fotos) {
+      expect(foto.fit, BoxFit.contain);
+      expect(foto.backgroundColor, Colors.transparent);
+      expect(foto.borderRadius, 0);
+    }
   });
 
-  testWidgets(
-    'chaqueta a la derecha; accesorio arriba y cartera abajo a la izquierda',
-    (tester) async {
-      await _montar(tester, <AssistantFlatLayPieza>[
-        _pieza(RolPrenda.superior),
-        _pieza(RolPrenda.inferior),
-        _pieza(RolPrenda.calzado),
-        _pieza(RolPrenda.chaqueta),
-        _pieza(RolPrenda.accesorio),
-        _pieza(RolPrenda.cartera),
-      ]);
+  testWidgets('distribución dinámica: sin prendas no hay huecos vacíos', (
+    tester,
+  ) async {
+    await _montar(tester, <AssistantFlatLayPieza>[
+      _pieza(RolPrenda.superior),
+      _pieza(RolPrenda.calzado),
+    ]);
 
-      final lienzo = tester.getRect(_clave('asistente-flatlay'));
-      final superior = tester.getRect(_clave('asistente-flatlay-superior-0'));
-      final inferior = tester.getRect(_clave('asistente-flatlay-inferior-0'));
-      final chaqueta = _aabb(tester, _clave('asistente-flatlay-chaqueta-0'));
-      final accesorio = _aabb(tester, _clave('asistente-flatlay-accesorio-0'));
-      final cartera = _aabb(tester, _clave('asistente-flatlay-cartera-0'));
+    expect(find.byType(StyleMatePhoto), findsNWidgets(2));
+    final lienzo = tester.getRect(_clave('asistente-flatlay'));
+    final primera = tester.getRect(_clave('asistente-flatlay-superior-0'));
+    final segunda = tester.getRect(_clave('asistente-flatlay-calzado-0'));
+    expect(primera.topLeft.dx, lienzo.left + 16);
+    expect(segunda.topLeft.dx, greaterThan(primera.topLeft.dx));
+    expect(segunda.top, primera.top);
+  });
 
-      // Chaqueta en el lateral derecho, a la altura de blusa/short.
-      expect(chaqueta.center.dx, greaterThan(lienzo.center.dx));
-      expect(chaqueta.top, lessThan(inferior.center.dy));
-      expect(chaqueta.bottom, greaterThan(superior.center.dy));
+  testWidgets('el vestido ocupa la primera celda', (tester) async {
+    await _montar(tester, <AssistantFlatLayPieza>[
+      _pieza(RolPrenda.calzado),
+      _pieza(RolPrenda.vestido),
+    ]);
 
-      // Accesorio arriba a la izquierda, a la altura de la blusa.
-      expect(accesorio.center.dx, lessThan(lienzo.center.dx));
-      expect(accesorio.top, lessThan(inferior.top));
-
-      // Cartera abajo a la izquierda, a la altura del short o los zapatos.
-      expect(cartera.center.dx, lessThan(lienzo.center.dx));
-      expect(cartera.top, greaterThanOrEqualTo(inferior.top));
-    },
-  );
+    final lienzo = tester.getRect(_clave('asistente-flatlay'));
+    final vestido = tester.getRect(_clave('asistente-flatlay-vestido-0'));
+    expect(vestido.topLeft, Offset(lienzo.left + 16, lienzo.top + 16));
+  });
 
   testWidgets('ninguna pieza desborda el lienzo en combinaciones distintas', (
     tester,
@@ -130,7 +134,7 @@ void main() {
         _pieza(RolPrenda.inferior),
         _pieza(RolPrenda.calzado),
         _pieza(RolPrenda.chaqueta),
-        _pieza(RolPrenda.accesorio, posicion: 0),
+        _pieza(RolPrenda.accesorio),
         _pieza(RolPrenda.accesorio, posicion: 1),
         _pieza(RolPrenda.cartera),
       ],
@@ -146,18 +150,6 @@ void main() {
         _pieza(RolPrenda.inferior),
         _pieza(RolPrenda.cartera),
       ],
-      // Datos inconsistentes a propósito: todo a la vez no debe desbordar.
-      <AssistantFlatLayPieza>[
-        _pieza(RolPrenda.superior),
-        _pieza(RolPrenda.inferior),
-        _pieza(RolPrenda.vestido),
-        _pieza(RolPrenda.calzado),
-        _pieza(RolPrenda.chaqueta),
-        _pieza(RolPrenda.accesorio, posicion: 0),
-        _pieza(RolPrenda.accesorio, posicion: 1),
-        _pieza(RolPrenda.accesorio, posicion: 2),
-        _pieza(RolPrenda.cartera),
-      ],
     ];
 
     for (final piezas in combinaciones) {
@@ -165,7 +157,7 @@ void main() {
       final lienzo = tester.getRect(_clave('asistente-flatlay'));
       for (final pieza in piezas) {
         final clave = 'asistente-flatlay-${pieza.rol.name}-${pieza.posicion}';
-        final caja = _aabb(tester, _clave(clave));
+        final caja = tester.getRect(_clave(clave));
         final motivo = 'Fuera del lienzo: $clave ($caja vs $lienzo)';
         expect(
           caja.left,
@@ -191,21 +183,6 @@ void main() {
     }
   });
 
-  testWidgets('vestido como pieza central centrada', (tester) async {
-    await _montar(tester, <AssistantFlatLayPieza>[
-      _pieza(RolPrenda.vestido),
-      _pieza(RolPrenda.calzado),
-    ]);
-
-    final lienzo = tester.getRect(_clave('asistente-flatlay'));
-    final vestido = tester.getRect(_clave('asistente-flatlay-vestido-0'));
-    final calzado = tester.getRect(_clave('asistente-flatlay-calzado-0'));
-
-    expect(vestido.center.dx, moreOrLessEquals(lienzo.center.dx, epsilon: 0.5));
-    expect(vestido.top, lessThan(calzado.top));
-    expect(calzado.top, lessThanOrEqualTo(vestido.bottom + 1));
-  });
-
   testWidgets('lienzo limpio: blanco, sin tarjeta ni decoración', (
     tester,
   ) async {
@@ -229,7 +206,9 @@ void main() {
     );
   });
 
-  testWidgets('mantiene la semántica de la vista plana', (tester) async {
+  testWidgets('mantiene la semántica de la vista plana y de cada prenda', (
+    tester,
+  ) async {
     final semantica = tester.ensureSemantics();
     await _montar(tester, <AssistantFlatLayPieza>[
       _pieza(RolPrenda.superior),
@@ -239,6 +218,8 @@ void main() {
       find.bySemanticsLabel(RegExp('Vista plana del outfit con fotos reales')),
       findsOneWidget,
     );
+    expect(find.bySemanticsLabel(RegExp('^Superior:')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Inferior:')), findsOneWidget);
     semantica.dispose();
   });
 
@@ -246,5 +227,20 @@ void main() {
     await _montar(tester, const <AssistantFlatLayPieza>[]);
     expect(tester.takeException(), isNull);
     expect(_clave('asistente-flatlay'), findsOneWidget);
+  });
+
+  testWidgets('TASK-165: chaqueta y blusa intercambian su celda', (
+    tester,
+  ) async {
+    await _montar(tester, <AssistantFlatLayPieza>[
+      _pieza(RolPrenda.superior),
+      _pieza(RolPrenda.chaqueta),
+    ]);
+
+    final superior = tester.getRect(_clave('asistente-flatlay-superior-0'));
+    final chaqueta = tester.getRect(_clave('asistente-flatlay-chaqueta-0'));
+    // La chaqueta ocupa la primera celda y la blusa la que antes era suya.
+    expect(chaqueta.top, superior.top);
+    expect(chaqueta.left, lessThan(superior.left));
   });
 }

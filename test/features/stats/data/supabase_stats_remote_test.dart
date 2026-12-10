@@ -23,6 +23,32 @@ http.Response _json(Object body, http.Request request) => http.Response(
   headers: <String, String>{'content-type': 'application/json'},
 );
 
+/// Consulta el adaptador con listas simuladas (sin red real) y devuelve la
+/// respuesta cruda tal como la produce `SupabaseStatsRemote`.
+Future<Object?> _cargarCrudo({
+  required String desde,
+  required String hasta,
+  List<Map<String, dynamic>> eventos = const <Map<String, dynamic>>[],
+  List<Map<String, dynamic>> planes = const <Map<String, dynamic>>[],
+  bool planesFallan = false,
+}) async {
+  final cliente = _cliente((request) async {
+    final path = request.url.path;
+    if (path.endsWith('/outfit_usage_events')) {
+      return _json(eventos, request);
+    }
+    if (path.endsWith('/outfit_plans')) {
+      return planesFallan
+          ? http.Response('fallo simulado', 500, request: request)
+          : _json(planes, request);
+    }
+    return _json(<Map<String, dynamic>>[], request);
+  });
+  addTearDown(cliente.dispose);
+  return SupabaseStatsRemote(client: cliente)
+      .fetchStats(desde: desde, hasta: hasta, hoy: hasta);
+}
+
 void main() {
   test(
     'TASK-154: «Prendas actuales» solo cuenta las vigentes de Mi armario',
@@ -117,6 +143,110 @@ void main() {
       expect(
         stats.menosUsadas.map((prenda) => prenda.garmentId),
         isNot(contains('g-eliminada')),
+      );
+    },
+  );
+
+  test('TASK-186: días sin datos quedan en ceros explícitos', () async {
+    final crudo = await _cargarCrudo(desde: '2026-11-01', hasta: '2026-11-03');
+    final stats = StatsSnapshot.fromJson(crudo);
+
+    expect(stats.serieDiaria.map((punto) => punto.fecha), <String>[
+      '2026-11-01',
+      '2026-11-02',
+      '2026-11-03',
+    ]);
+    expect(stats.serieDiaria.every((punto) => punto.usos == 0), isTrue);
+    expect(stats.serieDiaria.every((punto) => punto.planificados == 0), isTrue);
+    // La serie también viaja dentro del mapa `periodo` de la respuesta.
+    final periodo = (crudo as Map)['periodo'] as Map;
+    expect(periodo['serieDiaria'] as List, hasLength(3));
+  });
+
+  test('TASK-186: evento y plan el mismo día no se suman (RN-11)', () async {
+    final stats = StatsSnapshot.fromJson(
+      await _cargarCrudo(
+        desde: '2026-11-01',
+        hasta: '2026-11-03',
+        eventos: <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'e-1',
+            'outfit_id': 'o-1',
+            'garment_ids': <String>['g-1'],
+            'fecha_uso': '2026-11-02',
+          },
+        ],
+        planes: <Map<String, dynamic>>[
+          <String, dynamic>{'fecha': '2026-11-02'},
+        ],
+      ),
+    );
+
+    final dia = stats.serieDiaria[1];
+    expect(dia.fecha, '2026-11-02');
+    expect(dia.usos, 1);
+    expect(dia.planificados, 1);
+    expect(stats.serieDiaria.first.usos, 0);
+    expect(stats.serieDiaria.first.planificados, 0);
+  });
+
+  test('TASK-186: un evento repetido por id cuenta una sola vez', () async {
+    Map<String, dynamic> evento(String id) => <String, dynamic>{
+      'id': id,
+      'outfit_id': 'o-1',
+      'garment_ids': <String>['g-1'],
+      'fecha_uso': '2026-11-02',
+    };
+
+    final stats = StatsSnapshot.fromJson(
+      await _cargarCrudo(
+        desde: '2026-11-01',
+        hasta: '2026-11-03',
+        eventos: <Map<String, dynamic>>[
+          evento('e-1'),
+          evento('e-1'),
+          evento('e-2'),
+        ],
+      ),
+    );
+
+    expect(stats.serieDiaria[1].usos, 2);
+  });
+
+  test('TASK-186: un rango largo se entrega completo, sin recorte', () async {
+    final stats = StatsSnapshot.fromJson(
+      await _cargarCrudo(desde: '2026-01-01', hasta: '2026-12-31'),
+    );
+
+    expect(stats.serieDiaria, hasLength(365));
+    expect(stats.serieDiaria.first.fecha, '2026-01-01');
+    expect(stats.serieDiaria.last.fecha, '2026-12-31');
+  });
+
+  test(
+    'TASK-186: si falla la consulta de planes, planificados queda en cero',
+    () async {
+      final stats = StatsSnapshot.fromJson(
+        await _cargarCrudo(
+          desde: '2026-11-01',
+          hasta: '2026-11-03',
+          planesFallan: true,
+          eventos: <Map<String, dynamic>>[
+            <String, dynamic>{
+              'id': 'e-1',
+              'outfit_id': 'o-1',
+              'garment_ids': <String>['g-1'],
+              'fecha_uso': '2026-11-02',
+            },
+          ],
+        ),
+      );
+
+      expect(stats.serieDiaria, hasLength(3));
+      expect(stats.serieDiaria[1].usos, 1);
+      expect(
+        stats.serieDiaria.every((punto) => punto.planificados == 0),
+        isTrue,
       );
     },
   );

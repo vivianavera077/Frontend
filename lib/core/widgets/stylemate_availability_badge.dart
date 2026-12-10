@@ -96,15 +96,10 @@ class StyleMateAvailabilityBadge extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 6,
           children: <Widget>[
-            Icon(
-              icono,
-              size: 16,
-              color: textoColor,
-            ),
+            Icon(icono, size: 16, color: textoColor),
             Text(
               etiqueta,
-              style: const TextStyle(
-                fontSize: 12,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
                 fontWeight: FontWeight.w600,
                 color: StyleMateTheme.contrast,
               ),

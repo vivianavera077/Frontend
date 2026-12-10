@@ -68,13 +68,6 @@ class _AssistantOutfitResultScreenState
   int _indice = 0;
   String? _avisoCambio;
 
-  /// Marca local de «me gusta»: solo presentación, no persiste.
-  bool _gustado = false;
-
-  /// Marca local de «no me gusta»: se pinta al tocar y acompaña al avance de
-  /// propuesta, igual que el corazón. No persiste ni aprende.
-  bool _disgustado = false;
-
   bool _avisoGuardadoEnviado = false;
 
   /// TASK-146/153: prenda cambiada manualmente que se conserva al recombinar.
@@ -109,7 +102,11 @@ class _AssistantOutfitResultScreenState
       semilla: OutfitEngine.semillaPara(widget.contexto),
     );
     _propuestas = List<OutfitProposal>.of(_resultado.outfits);
-    _vistas.addAll(_propuestas.map(OutfitEngine.firmaCompleta));
+    // Solo se excluye la propuesta realmente mostrada: las demás combinaciones
+    // generadas siguen disponibles para «Otra propuesta».
+    if (_propuestas.isNotEmpty) {
+      _vistas.add(OutfitEngine.firmaCompleta(_propuestas.first));
+    }
   }
 
   void _onGuardado() {
@@ -199,48 +196,15 @@ class _AssistantOutfitResultScreenState
     _propuestas = <OutfitProposal>[propuesta];
     _indice = 0;
     _avisoCambio = null;
-    _gustado = false;
-    _disgustado = false;
-  }
-
-  /// TASK-145: el dislike solo deja marca, igual que el corazón. No cambia ni
-  /// descarta la propuesta: para cambiarla se usa «Otra propuesta» o «Cambiar
-  /// prenda».
-  void _dislike() {
-    setState(() {
-      _disgustado = !_disgustado;
-      if (_disgustado) {
-        _gustado = false;
-      }
-    });
-  }
-
-  /// TASK-153: nuevas combinaciones conservando la prenda marcada y variando
-  /// todo lo demás. Cada pulsación excluye las ya vistas, así que ofrece una
-  /// opción nueva hasta agotar las combinaciones disponibles.
-  void _combinarConservando() {
-    final fijada = _prendaFijadaId;
-    if (fijada == null) {
-      return;
-    }
-    final resultado = _motor.generarOpcionesNuevas(
-      widget.contexto,
-      semilla: OutfitEngine.semillaPara(widget.contexto),
-      prendaFijadaId: fijada,
-      excluir: _vistas,
-      referencia: _propuestaActual,
-    );
-    setState(() {
-      if (resultado.outfits.isEmpty) {
-        _avisoCambio = resultado.explicacion;
-        return;
-      }
-      _mostrarNueva(resultado.outfits.first);
-    });
   }
 
   /// Botón general: lista breve de piezas y, al tocar una, sus reemplazos.
   /// Las flechas de cada pieza saltan directamente a [`_abrirReemplazos`].
+  //
+  // TASK-165: el botón «Cambiar prenda» se retiró de la pantalla. Se conserva
+  // este flujo interno (y sus hojas) porque el motor de cambio sigue soportado
+  // y las pruebas puras lo cubren; sin entrada visible no se puede alcanzar.
+  // ignore: unused_element
   Future<void> _cambiarPieza() async {
     final propuesta = _propuestaActual;
     if (propuesta == null) {
@@ -406,7 +370,6 @@ class _AssistantOutfitResultScreenState
       // La prenda elegida queda fija: no se vuelve a cambiar salvo que la
       // usuaria regenere el outfit.
       if (cambio.sustituido) {
-        _disgustado = false;
         // TASK-146/153: se recuerda la prenda cambiada para recombinar sin
         // perderla y se marca la propuesta como ya vista.
         _prendaFijadaId = reemplazo.id;
@@ -563,48 +526,6 @@ class _AssistantOutfitResultScreenState
     );
   }
 
-  /// Acción circular de solo icono con área táctil de 52 dp.
-  Widget _accionIcono({
-    required String clave,
-    required IconData icono,
-    required String etiqueta,
-    required VoidCallback? onTap,
-    bool activo = false,
-  }) {
-    return Semantics(
-      button: true,
-      label: etiqueta,
-      child: Tooltip(
-        message: etiqueta,
-        child: InkWell(
-          key: ValueKey<String>(clave),
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: activo
-                  ? StyleMateTheme.accent.withValues(alpha: 0.18)
-                  : StyleMateTheme.secondary,
-              border: Border.all(
-                color: activo
-                    ? StyleMateTheme.accent
-                    : StyleMateTheme.cardBorder,
-              ),
-            ),
-            child: Icon(
-              icono,
-              size: 24,
-              color: activo ? StyleMateTheme.accent : StyleMateTheme.contrast,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _cabecera() {
     // TASK-145: título centrado de verdad (el botón de volver va en una capa
     // aparte para no desplazar el centro) y más arriba por la reducción del
@@ -688,56 +609,21 @@ class _AssistantOutfitResultScreenState
             ),
           ),
         ],
-        // TASK-145: la fila de valoración baja para dejar respirar al collage.
+        // TASK-165: solo «Otra propuesta» y «Guardar outfit». El corazón, el
+        // dislike y «Cambiar prenda» ya no son necesarios con Groq.
         const SizedBox(height: 24),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            _accionIcono(
-              clave: 'asistente-me-gusta',
-              icono: _gustado ? Icons.favorite : Icons.favorite_border,
-              etiqueta: 'Me gusta',
-              activo: _gustado,
-              onTap: () => setState(() {
-                _gustado = !_gustado;
-                if (_gustado) {
-                  _disgustado = false;
-                }
-              }),
-            ),
-            const SizedBox(width: 18),
-            _accionIcono(
-              clave: 'asistente-otra-opcion',
-              icono: _disgustado
-                  ? Icons.thumb_down_alt
-                  : Icons.thumb_down_alt_outlined,
-              etiqueta: 'No me gusta',
-              activo: _disgustado,
-              onTap: _dislike,
-            ),
-            const SizedBox(width: 18),
-            _accionIcono(
-              clave: 'asistente-otra-propuesta',
-              icono: Icons.autorenew,
-              etiqueta: 'Otra propuesta',
-              onTap: _otraOpcion,
-            ),
-          ],
-        ),
-        // TASK-145: acciones secundarias más pequeñas y más abajo.
-        const SizedBox(height: 20),
         Row(
           children: <Widget>[
             Expanded(
               child: SizedBox(
                 height: 48,
                 child: StyleMateButton(
-                  key: const ValueKey<String>('asistente-cambiar-prenda'),
-                  label: 'Cambiar prenda',
+                  key: const ValueKey<String>('asistente-otra-propuesta'),
+                  label: 'Otra propuesta',
                   variant: StyleMateButtonType.secondary,
-                  icon: Icons.swap_horiz,
+                  icon: Icons.autorenew,
                   expand: true,
-                  onPressed: _cambiarPieza,
+                  onPressed: _otraOpcion,
                 ),
               ),
             ),
@@ -759,23 +645,6 @@ class _AssistantOutfitResultScreenState
             ),
           ],
         ),
-        // TASK-146: solo tras un cambio manual; conserva esa prenda y varía
-        // el resto.
-        if (_prendaFijadaId != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: SizedBox(
-              height: 48,
-              child: StyleMateButton(
-                key: const ValueKey<String>('asistente-combinar-conservando'),
-                label: 'Combinar conservando esta prenda',
-                variant: StyleMateButtonType.secondary,
-                icon: Icons.auto_awesome,
-                expand: true,
-                onPressed: _combinarConservando,
-              ),
-            ),
-          ),
         if (_guardado.estado == EstadoGuardado.guardado) ...<Widget>[
           const SizedBox(height: 8),
           const Text(

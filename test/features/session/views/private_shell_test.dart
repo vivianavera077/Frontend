@@ -44,23 +44,27 @@ void main() {
     final destinations = tester.widgetList<NavigationDestination>(
       find.byType(NavigationDestination),
     );
-    // TASK-118/TASK-127: sin Outfits ni Maquillaje quedan tres destinos fijos.
+    // TASK-192: Inicio se añade como primer destino sin quitar ninguno.
     expect(destinations.map((d) => d.label).toList(), <String>[
+      'Inicio',
       'Armario',
       'Historial',
       'Perfil',
     ]);
   });
 
-  testWidgets('la barra es fija y cambia de pestaña sin scroll', (
+  testWidgets('Inicio arranca visible y la barra cambia de pestaña', (
     tester,
   ) async {
     await tester.pumpWidget(_shell());
 
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.byType(IndexedStack), findsOneWidget);
-    expect(find.byType(SingleChildScrollView), findsNothing);
-    expect(find.text('armario'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('home-screen')), findsOneWidget);
+    // Sin perfil inyectado se informa el marcador acordado, nunca un nombre
+    // inventado; el saludo depende de la hora real de ejecución.
+    expect(find.textContaining('Sin nombre'), findsOneWidget);
+    expect(find.text('armario'), findsNothing);
     expect(find.text('perfil'), findsNothing);
 
     await tester.tap(find.text('Perfil'));
@@ -69,7 +73,16 @@ void main() {
     expect(find.text('perfil'), findsOneWidget);
     expect(find.text('armario'), findsNothing);
     final NavigationBar bar = tester.widget(find.byType(NavigationBar));
-    expect(bar.selectedIndex, 2);
+    expect(bar.selectedIndex, 3);
+
+    await tester.tap(find.text('Armario'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('armario'), findsOneWidget);
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      1,
+    );
   });
 
   testWidgets('Outfits y Maquillaje ya no son destinos; Perfil al final', (
@@ -90,19 +103,28 @@ void main() {
       find.byType(NavigationDestination),
     );
     expect(destinos.map((d) => d.label).toList(), <String>[
+      'Inicio',
       'Armario',
       'Historial',
       'Perfil',
     ]);
     expect(find.text('Outfits'), findsNothing);
     expect(find.text('Maquillaje'), findsNothing);
+    // Inicio es el primer destino: Historial sigue funcionando en su índice.
+    await tester.tap(find.text('Historial'));
+    await tester.pumpAndSettle();
+    expect(find.text('historial'), findsOneWidget);
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      2,
+    );
 
     await tester.tap(find.text('Perfil'));
     await tester.pumpAndSettle();
     expect(find.text('perfil'), findsOneWidget);
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-      2,
+      3,
     );
   });
 

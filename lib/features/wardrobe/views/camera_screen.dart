@@ -2,14 +2,14 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:camera/camera.dart' as camera;
-import 'package:flutter/material.dart' as flutter show Icon, IconData, Icons;
+// TASK-009: `flutter.Icons` evita el icono incorrecto de `material_ui`.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as flutter show IconData, Icons;
 import 'package:material_ui/material_ui.dart';
-import 'package:stylemate/core/constants/stylemate_constants.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
 import 'package:stylemate/core/widgets/stylemate_button.dart';
 import 'package:stylemate/core/widgets/stylemate_card.dart';
 import 'package:stylemate/core/widgets/stylemate_header.dart';
-import 'package:stylemate/core/widgets/stylemate_photo.dart';
 import 'package:stylemate/core/widgets/stylemate_screen.dart';
 import 'package:stylemate/features/wardrobe/models/garment.dart';
 import 'package:stylemate/features/wardrobe/view_models/capture_view_model.dart';

@@ -10,6 +10,7 @@ import 'package:stylemate/features/assistant/views/assistant_outfit_result_scree
 import 'package:stylemate/features/outfit/data/location_provider.dart';
 import 'package:stylemate/features/outfit/data/weather_service.dart';
 import 'package:stylemate/features/outfit/models/generation_options.dart';
+import 'package:stylemate/features/outfit/models/outfit_context.dart';
 import 'package:stylemate/features/outfit/models/tipo_calzado.dart';
 import 'package:stylemate/features/outfit/view_models/outfit_generation_view_model.dart';
 import 'package:stylemate/features/outfit/view_models/outfit_save_controller.dart';
@@ -46,10 +47,10 @@ abstract final class AssistantReplies {
   static const List<String> consejos = <String>[
     consejo,
     'Un truco sencillo: repite un color en dos piezas y deja el resto en '
-    'neutros. El resultado se ve armado sin esfuerzo.',
+        'neutros. El resultado se ve armado sin esfuerzo.',
     'Antes de elegir, piensa en la ocasión y en cómo quieres sentirte: '
-    'confort, seguridad o un toque moreno. Después combinamos solo prendas '
-    'reales de tu armario.',
+        'confort, seguridad o un toque moreno. Después combinamos solo prendas '
+        'reales de tu armario.',
   ];
 
   static const String consejoPlaya =
@@ -95,6 +96,11 @@ abstract final class AssistantReplies {
   static const String sinUbicacion =
       'No pude obtener el clima con tu ubicación. Puedes elegirlo con las '
       'opciones de arriba y seguimos.';
+
+  /// TASK-204: resultado real de armar otro outfit tras un rechazo.
+  static const String otroOutfitListo = 'Te muestro un outfit nuevo.';
+  static const String otroOutfitFallo =
+      'No pude generar un outfit nuevo; inténtalo de nuevo.';
 }
 
 /// Paso actual del diálogo. En cada paso se hace una sola pregunta.
@@ -123,8 +129,7 @@ class AssistantChatMensaje {
 }
 
 /// Fuente opcional de productos reales de M5. Sin inyección no se inventan.
-typedef AssistantProductosMaquillaje =
-    Future<List<MakeupProduct>> Function();
+typedef AssistantProductosMaquillaje = Future<List<MakeupProduct>> Function();
 
 /// Selector de fecha inyectable: en la app abre `showDatePicker` en español;
 /// las pruebas lo sustituyen sin depender de la localización del calendario.
@@ -227,8 +232,7 @@ class _AssistantChatSheetState extends State<AssistantChatSheet> {
 
   // --- Reglas locales -----------------------------------------------------
 
-  String _variar(List<String> opciones) =>
-      opciones[_turno % opciones.length];
+  String _variar(List<String> opciones) => opciones[_turno % opciones.length];
 
   /// Ocasiones dichas con palabras de todos los días, resueltas a los IDs
   /// estables del catálogo. No se crea un ID nuevo ni se guarda texto libre.
@@ -274,9 +278,7 @@ class _AssistantChatSheetState extends State<AssistantChatSheet> {
 
   void _agregar(String texto, {required bool esUsuario}) {
     setState(() {
-      _mensajes.add(
-        AssistantChatMensaje(texto: texto, esUsuario: esUsuario),
-      );
+      _mensajes.add(AssistantChatMensaje(texto: texto, esUsuario: esUsuario));
       if (!esUsuario) {
         _turno++;
       }
@@ -389,6 +391,143 @@ class _AssistantChatSheetState extends State<AssistantChatSheet> {
   bool _contiene(String normalizado, List<String> claves) =>
       claves.any(normalizado.contains);
 
+  // --- TASK-204: rechazo de la prenda propuesta --------------------------
+
+  /// Expresiones de rechazo de la propuesta actual, ya normalizadas sin
+  /// tildes y en minúsculas.
+  static const List<String> _frasesRechazo = <String>[
+    'ya no quiero',
+    'no me gusta',
+    'quita esa prenda',
+    'quitala',
+    'cambiala',
+    'hazme otro outfit',
+    'otro outfit',
+  ];
+
+  /// Palabras de prenda que puede nombrar un rechazo, resueltas al ID estable
+  /// de la categoría del armario.
+  static const Map<String, String> _categoriaPorPalabra = <String, String>{
+    'chaqueta': 'chaquetas',
+    'abrigo': 'chaquetas',
+    'blazer': 'chaquetas',
+    'cartera': 'carteras',
+    'bolso': 'carteras',
+    'accesorio': 'accesorios',
+    'collar': 'accesorios',
+    'aretes': 'accesorios',
+    'pulsera': 'accesorios',
+    'reloj': 'accesorios',
+    'vincha': 'accesorios',
+    'lazo': 'accesorios',
+    'cadena': 'accesorios',
+    'zapato': 'calzado',
+    'calzado': 'calzado',
+    'tenis': 'calzado',
+    'sandalias': 'calzado',
+    'blusa': 'blusas-tops',
+    'camisa': 'blusas-tops',
+    'pantalon': 'pantalones',
+    'falda': 'faldas',
+    'short': 'shorts',
+    'vestido': 'vestidos',
+  };
+
+  bool _esRechazo(String normalizado) =>
+      _contiene(normalizado, _frasesRechazo) ||
+      (normalizado.contains('quita') &&
+          _categoriaNombrada(normalizado) != null);
+
+  String? _categoriaNombrada(String normalizado) {
+    for (final entrada in _categoriaPorPalabra.entries) {
+      if (normalizado.contains(entrada.key)) {
+        return entrada.value;
+      }
+    }
+    return null;
+  }
+
+  static String _categoriaDe(Garment prenda) =>
+      prenda.categoria.trim().toLowerCase();
+
+  /// Apaga la compuerta pública de una categoría que el motor incluye aparte.
+  bool _excluirCategoria(String categoria) {
+    switch (categoria) {
+      case 'chaquetas':
+        _vm.setIncluirChaqueta(false);
+        return true;
+      case 'carteras':
+        _vm.setIncluirCartera(false);
+        return true;
+      case 'accesorios':
+        _vm.setIncluirAccesorios(false);
+        return true;
+    }
+    return false;
+  }
+
+  /// TASK-204: retira la prenda rechazada del contexto y lanza una propuesta
+  /// nueva con el motor existente. La confirmación dice lo que realmente
+  /// ocurrió: nunca «listo» si la generación no llegó a abrirse.
+  Future<void> _rechazarYGenerar(String texto, String normalizado) async {
+    _agregar(texto, esUsuario: true);
+    final categoria = _categoriaNombrada(normalizado);
+    final excluidas = <String>{};
+    if (categoria != null) {
+      for (final prenda in _vm.prendasElegibles) {
+        if (_categoriaDe(prenda) == categoria) {
+          excluidas.add(prenda.id);
+        }
+      }
+    }
+    final exclusionAplicada = categoria != null && _excluirCategoria(categoria);
+
+    final ancla = _vm.ancla;
+    final etiquetaAncla = _vm.etiquetaAncla;
+    // El ancla sale del contexto cuando el rechazo es general o señala la
+    // misma prenda que estaba fija.
+    final retirarAncla =
+        ancla != null &&
+        (categoria == null ||
+            _categoriaDe(ancla) == categoria ||
+            excluidas.contains(ancla.id));
+    if (retirarAncla) {
+      _vm.limpiarAncla();
+    }
+    // Para armar otro outfit sin exigir ocasión ni clima se usa la
+    // recomendación directa que el flujo ya prevé.
+    setState(() {
+      _esperandoCierre = false;
+      if (!_vm.puedeContinuar) {
+        _modoRecomendacion = true;
+      }
+    });
+
+    final generado = await _generar(excluir: excluidas);
+    if (!mounted) {
+      return;
+    }
+    final confirmacion = <String>[];
+    if (retirarAncla && (etiquetaAncla?.trim().isNotEmpty ?? false)) {
+      confirmacion.add('Retiré «$etiquetaAncla» de tu propuesta.');
+    }
+    if (!retirarAncla) {
+      if (excluidas.isNotEmpty) {
+        confirmacion.add('Quité esa prenda de tu propuesta.');
+      } else if (exclusionAplicada) {
+        confirmacion.add('Ya no incluyo esa categoría en tu propuesta.');
+      } else if (categoria != null) {
+        confirmacion.add('No encontré esa prenda en tu armario.');
+      }
+    }
+    confirmacion.add(
+      generado
+          ? AssistantReplies.otroOutfitListo
+          : AssistantReplies.otroOutfitFallo,
+    );
+    _agregar(confirmacion.join(' '), esUsuario: false);
+  }
+
   /// Texto escrito en la barra (o llegado desde el resultado): se traduce a
   /// una de las opciones del flujo y se reutiliza la misma lógica de toques.
   void _enviar(String texto) {
@@ -398,6 +537,14 @@ class _AssistantChatSheetState extends State<AssistantChatSheet> {
     }
     _entrada.clear();
     final n = _normalizar(limpio);
+
+    // TASK-204: con una prenda ancla abierta, un rechazo la retira (o excluye
+    // la prenda nombrada) y arma un outfit nuevo. Sin ancla se conserva el
+    // flujo normal del mensaje.
+    if (_vm.ancla != null && _esRechazo(n)) {
+      unawaited(_rechazarYGenerar(limpio, n));
+      return;
+    }
 
     if (_esperandoCierre) {
       if (_contiene(n, const <String>[
@@ -441,11 +588,7 @@ class _AssistantChatSheetState extends State<AssistantChatSheet> {
         'buenos dias',
       ])) {
         _agregarTurno(limpio, _variar(AssistantReplies.saludos));
-      } else if (_contiene(n, const <String>[
-        'consejo',
-        'estilo',
-        'tip',
-      ])) {
+      } else if (_contiene(n, const <String>['consejo', 'estilo', 'tip'])) {
         _agregarTurno(limpio, _variar(AssistantReplies.consejos));
       } else if (_contiene(n, const <String>['gracias'])) {
         _agregarTurno(limpio, AssistantReplies.gracias);
@@ -764,15 +907,12 @@ class _AssistantChatSheetState extends State<AssistantChatSheet> {
   }
 
   void _aplicarCalzado(String valor, String etiqueta) {
-    final id = valor == TipoCalzadoOptions.cualquieraId
-        ? null
-        : valor;
+    final id = valor == TipoCalzadoOptions.cualquieraId ? null : valor;
     if (id != null && !TipoCalzadoOptions.esValido(id)) {
       _agregar(AssistantReplies.respaldo, esUsuario: false);
       return;
     }
-    final incompatible = _ocasionFormal &&
-        (id == 'tenis' || id == 'sandalias');
+    final incompatible = _ocasionFormal && (id == 'tenis' || id == 'sandalias');
     if (incompatible) {
       final alternativa = _vm.ocasion == GenerationOptions.fiesta.id
           ? 'tacones'
@@ -838,10 +978,7 @@ class _AssistantChatSheetState extends State<AssistantChatSheet> {
   void _elegirCierre(String valor, String etiqueta) {
     _agregar(etiqueta, esUsuario: true);
     if (valor == 'fin') {
-      _agregar(
-        _variar(AssistantReplies.despedidas),
-        esUsuario: false,
-      );
+      _agregar(_variar(AssistantReplies.despedidas), esUsuario: false);
       setState(() {
         _esperandoCierre = false;
         _etapa = AssistantEtapa.conversacion;
@@ -869,9 +1006,13 @@ class _AssistantChatSheetState extends State<AssistantChatSheet> {
   bool get _puedeGenerar => _vm.puedeContinuar || _modoRecomendacion;
 
   /// Genera con el inventario vigente y vuelve al chat al guardar.
-  Future<void> _generar() async {
+  ///
+  /// Devuelve `true` si la pantalla de resultado llegó a abrirse. TASK-204:
+  /// [excluir] retira IDs concretos de la instantánea enviada al motor sin
+  /// tocar el ViewModel, que no expone una exclusión por prenda.
+  Future<bool> _generar({Set<String> excluir = const <String>{}}) async {
     if (_generando || !_puedeGenerar) {
-      return;
+      return false;
     }
     _generando = true;
     // En modo recomendación el clima se detecta automáticamente (pide permiso
@@ -889,10 +1030,10 @@ class _AssistantChatSheetState extends State<AssistantChatSheet> {
     }
     if (!mounted) {
       _generando = false;
-      return;
+      return false;
     }
-    final contexto = _vm.contexto;
-    final guardado = await Navigator.of(context).push<bool>(
+    final contexto = _contextoSin(excluir);
+    final navegacion = Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => AssistantOutfitResultScreen(
           contexto: contexto,
@@ -901,6 +1042,14 @@ class _AssistantChatSheetState extends State<AssistantChatSheet> {
         ),
       ),
     );
+    unawaited(_esperarCierre(navegacion));
+    return true;
+  }
+
+  /// Restaura el estado del chat al cerrarse la pantalla de resultado, igual
+  /// que antes de TASK-204, sin bloquear a quien lanzó la generación.
+  Future<void> _esperarCierre(Future<bool?> navegacion) async {
+    final guardado = await navegacion;
     if (!mounted) {
       _generando = false;
       return;
@@ -913,6 +1062,39 @@ class _AssistantChatSheetState extends State<AssistantChatSheet> {
       });
       _agregar(AssistantReplies.guardado, esUsuario: false);
     }
+  }
+
+  /// Copia de la instantánea sin las prendas indicadas; el resto del contexto
+  /// (fecha, ocasión, clima, compuertas) se conserva tal cual.
+  OutfitContext _contextoSin(Set<String> excluir) {
+    final contexto = _vm.contexto;
+    if (excluir.isEmpty) {
+      return contexto;
+    }
+    bool conservar(Garment prenda) => !excluir.contains(prenda.id);
+    return OutfitContext(
+      uid: contexto.uid,
+      fecha: contexto.fecha,
+      ocasion: contexto.ocasion,
+      clima: contexto.clima,
+      prendasElegibles: contexto.prendasElegibles.where(conservar).toList(),
+      anclaId: excluir.contains(contexto.anclaId) ? null : contexto.anclaId,
+      incluirAccesorios: contexto.incluirAccesorios,
+      incluirCartera: contexto.incluirCartera,
+      tipoCartera: contexto.tipoCartera,
+      tipoCalzado: contexto.tipoCalzado,
+      accesoriosElegibles: contexto.accesoriosElegibles
+          .where(conservar)
+          .toList(),
+      carterasElegibles: contexto.carterasElegibles.where(conservar).toList(),
+      maxAccesorios: contexto.maxAccesorios,
+      incluirChaqueta: contexto.incluirChaqueta,
+      ocasiones: contexto.ocasiones,
+      estilos: contexto.estilos,
+      patron: contexto.patron,
+      incluirMaquillaje: contexto.incluirMaquillaje,
+      usarMaquillajePropio: contexto.usarMaquillajePropio,
+    );
   }
 
   // --- Interfaz ----------------------------------------------------------
@@ -943,7 +1125,7 @@ class _AssistantChatSheetState extends State<AssistantChatSheet> {
       padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
       child: Row(
         children: <Widget>[
-          _avatarRobot(tamano: 40),
+          _avatarAsistente(tamano: 40),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -952,11 +1134,6 @@ class _AssistantChatSheetState extends State<AssistantChatSheet> {
                 Text(
                   'Asistente de estilo',
                   style: Theme.of(context).textTheme.titleMedium,
-                ),
-                Text(
-                  'Combina tu armario con respuestas guiadas',
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: StyleMateTheme.muted),
                 ),
               ],
             ),
@@ -987,21 +1164,21 @@ class _AssistantChatSheetState extends State<AssistantChatSheet> {
     );
   }
 
-  Widget _avatarRobot({double tamano = 32}) {
+  Widget _avatarAsistente({double tamano = 32}) {
     return Container(
       width: tamano,
       height: tamano,
       decoration: BoxDecoration(
-        color: StyleMateTheme.secondary,
+        color: StyleMateColors.oldMoneyCream,
         shape: BoxShape.circle,
         border: Border.all(
-          color: StyleMateColors.actionPrimary.withValues(alpha: 0.5),
+          color: StyleMateColors.oldMoneyGold.withValues(alpha: 0.5),
         ),
       ),
       child: Icon(
-        Icons.smart_toy_outlined,
+        Icons.auto_awesome,
         size: tamano * 0.55,
-        color: StyleMateTheme.contrast,
+        color: StyleMateColors.oldMoneyGold,
       ),
     );
   }
@@ -1021,7 +1198,7 @@ class _AssistantChatSheetState extends State<AssistantChatSheet> {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: <Widget>[
             if (!esUsuario) ...<Widget>[
-              _avatarRobot(),
+              _avatarAsistente(),
               const SizedBox(width: 8),
             ],
             Flexible(
@@ -1312,9 +1489,10 @@ class _AssistantChatSheetState extends State<AssistantChatSheet> {
     'formal' => 'Formal',
     'diario' => 'Diario',
     'deporte' => 'Deporte',
-    _ => GenerationOptions.etiquetaOcasion(valor).isEmpty
-        ? valor
-        : GenerationOptions.etiquetaOcasion(valor),
+    _ =>
+      GenerationOptions.etiquetaOcasion(valor).isEmpty
+          ? valor
+          : GenerationOptions.etiquetaOcasion(valor),
   };
 
   String _etiquetaClima(String valor) => switch (valor) {
@@ -1342,7 +1520,10 @@ class _AssistantChatSheetState extends State<AssistantChatSheet> {
                   controller: _entrada,
                   textInputAction: TextInputAction.send,
                   onSubmitted: _enviar,
-                  style: const TextStyle(fontSize: 14, color: Color(0xFF2E1A47)),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: StyleMateTheme.contrast,
+                  ),
                   decoration: const InputDecoration(
                     hintText: 'Escribe un mensaje…',
                     isDense: true,
@@ -1359,7 +1540,7 @@ class _AssistantChatSheetState extends State<AssistantChatSheet> {
                 key: const ValueKey<String>('asistente-enviar'),
                 tooltip: 'Enviar mensaje',
                 style: IconButton.styleFrom(
-                  backgroundColor: const Color(0xFFB39DDB),
+                  backgroundColor: StyleMateColors.actionPrimary,
                   foregroundColor: StyleMateTheme.contrast,
                 ),
                 onPressed: () => _enviar(_entrada.text),

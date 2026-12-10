@@ -17,31 +17,45 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
+import 'package:stylemate/core/theme/stylemate_colors.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
-import 'package:stylemate/core/widgets/stylemate_app_bar.dart';
+import 'package:stylemate/core/theme/stylemate_typography.dart';
 import 'package:stylemate/core/widgets/stylemate_button.dart';
-import 'package:stylemate/core/widgets/stylemate_catalog_chip.dart';
-import 'package:stylemate/core/widgets/stylemate_change_button.dart';
 import 'package:stylemate/core/widgets/stylemate_error_state.dart';
 import 'package:stylemate/core/widgets/stylemate_loading.dart';
-import 'package:stylemate/features/auth/widgets/auth_card.dart';
 import 'package:stylemate/features/auth/widgets/stylemate_logo.dart';
 import 'package:stylemate/features/profile/models/profile_preferences.dart';
 import 'package:stylemate/features/wardrobe/data/background_removal.dart';
+import 'package:stylemate/features/wardrobe/data/garment_analysis.dart';
 import 'package:stylemate/features/wardrobe/data/native_cutout_remover.dart';
 import 'package:stylemate/features/wardrobe/data/native_file_stub.dart'
     if (dart.library.io) 'package:stylemate/features/wardrobe/data/native_file_io.dart';
 import 'package:stylemate/features/wardrobe/data/photo_picker.dart';
 import 'package:stylemate/features/wardrobe/models/garment.dart';
 import 'package:stylemate/features/wardrobe/models/garment_form_state.dart';
-import 'package:stylemate/features/wardrobe/models/subcategoria_catalog.dart';
 import 'package:stylemate/features/wardrobe/view_models/register_view_model.dart';
 import 'package:stylemate/features/wardrobe/view_models/wardrobe_view_model.dart'
     show PendingPhoto, PendingPhotoStore;
-import 'package:stylemate/features/wardrobe/views/register/register_motifs.dart';
 import 'package:stylemate/features/wardrobe/views/register/register_parts.dart';
 import 'package:stylemate/features/wardrobe/widgets/garment_color_view.dart';
 import 'package:stylemate/features/wardrobe/wardrobe_routes.dart';
+
+/// TASK-190: café profundo de la paleta Old Money para valores y botones.
+const Color _cafeOldMoney = Color(0xFF3E2723);
+
+/// Etiquetas aceptadas al escribir la categoría a mano, normalizadas sin
+/// mayúsculas ni tildes. «Zapatos» es el nombre humano de `calzado`.
+const Map<String, String> _categoriasPorTexto = <String, String>{
+  'blusas y tops': 'blusas-tops',
+  'pantalones': 'pantalones',
+  'faldas': 'faldas',
+  'shorts': 'shorts',
+  'vestidos': 'vestidos',
+  'chaquetas': 'chaquetas',
+  'zapatos': 'calzado',
+  'calzado': 'calzado',
+  'accesorios': 'accesorios',
+};
 
 /// P14B / P16: pantalla única de registro con confirmación.
 class RegisterScreen extends StatefulWidget {
@@ -52,6 +66,7 @@ class RegisterScreen extends StatefulWidget {
     this.picker,
     this.backgroundRemover = const NativeCutoutRemover(),
     this.backgroundRemoval = const LocalBackgroundRemoval(),
+    this.analysis = const GarmentAnalyzer(),
   });
 
   final RegisterViewModel viewModel;
@@ -72,183 +87,64 @@ class RegisterScreen extends StatefulWidget {
   /// nativo no entrega imagen. Inyectable en pruebas.
   final BackgroundRemovalPort backgroundRemoval;
 
+  /// TASK-168: detección automática de categoría y color. Inyectable en
+  /// pruebas; si falla o tarda, el lápiz fija los valores y el guardado sigue.
+  final GarmentAnalysisPort analysis;
+
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
-  final TextEditingController _customColor = TextEditingController();
   final ScrollController _scroll = ScrollController();
-  bool _editandoColor = false;
-  bool _mostrandoColorPersonalizado = false;
 
-  /// Mensaje local cuando el color escrito no se reconoce.
-  String? _errorColorManual;
+  /// TASK-180: la ruta reconstruye este widget cuando cambia `MediaQuery`
+  /// (p. ej. al abrir o cerrar el teclado) y `main.dart` crea un
+  /// [RegisterViewModel] nuevo dentro del builder de la ruta. El formulario
+  /// (categoría, color, etiqueta) vive en el ViewModel: se conserva el de la
+  /// primera construcción para que una reconstrucción no lo reinicie ni
+  /// descarte lo escrito en el diálogo de color.
+  late final RegisterViewModel _vm;
+
+  /// TASK-180: texto de «Etiqueta (opcional)». Arranca con el nombre ya
+  /// guardado al editar una prenda existente.
+  late final TextEditingController _etiqueta;
 
   /// Intento de guardar sin categoría: el formulario se conserva y se señala
   /// la sección obligatoria en lugar de reemplazarlo por un error genérico.
   bool _intentoGuardarSinCategoria = false;
 
-  /// Ancla de «Categoría de la prenda» para desplazar la vista hasta ella.
-  final GlobalKey _seccionCategoria = GlobalKey();
+  /// TASK-190: texto escrito en el lápiz de categoría que no corresponde a
+  /// ninguna etiqueta permitida. Se muestra bajo la fila y no cambia el valor.
+  String? _categoriaError;
 
-  /// Ancla de la tarjeta de color confirmada para mantenerla a la vista.
-  final GlobalKey _tarjetaColor = GlobalKey();
+  /// Ancla de la tarjeta de análisis para desplazar la vista a la categoría.
+  final GlobalKey _seccionCategoria = GlobalKey();
 
   /// Mientras se quita el fondo de la foto elegida.
   bool _procesandoFoto = false;
 
-  /// Accesorios con chip directo. Son IDs existentes de
-  /// [SubcategoriaCatalog]: no se crea ningún valor nuevo.
-  static const List<String> _subtiposAccesorio = <String>[
-    SubcategoriaCatalog.reloj,
-    SubcategoriaCatalog.cadena,
-    SubcategoriaCatalog.aretes,
-    SubcategoriaCatalog.pulsera,
-    SubcategoriaCatalog.cinturon,
-  ];
-
-  /// Subtipos que la interfaz representa con la opción general «Cabello».
-  static const List<String> _subtiposCabello = <String>[
-    SubcategoriaCatalog.vincha,
-    SubcategoriaCatalog.lazo,
-    SubcategoriaCatalog.mono,
-    SubcategoriaCatalog.pinza,
-    SubcategoriaCatalog.brocheCabello,
-    SubcategoriaCatalog.coletero,
-  ];
+  /// Mientras la IA analiza la prenda (categoría y color).
+  bool _analizando = false;
 
   @override
   void initState() {
     super.initState();
-    final form = widget.viewModel.form;
-    if (widget.viewModel.isEditing && form.colorId == null) {
-      _customColor.text = form.color;
-    }
-    // TASK-044: el color es 100 % manual. No se invoca la detección automática.
+    _vm = widget.viewModel;
+    _etiqueta = TextEditingController(text: _vm.form.nombreEtiqueta);
+    // TASK-168: analiza la foto ya preparada al abrir el formulario.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _analizarPrenda());
   }
 
   @override
   void dispose() {
-    _customColor.dispose();
+    _etiqueta.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  /// Elegir un chip de la paleta descarta el texto personalizado pendiente y
-  /// cierra el editor manual.
-  void _selectPaletteColor(String? id) {
-    _customColor.clear();
-    widget.viewModel.setColorId(id);
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _editandoColor = false;
-      _mostrandoColorPersonalizado = false;
-      _errorColorManual = null;
-    });
-    _mostrarTarjetaColor();
-  }
-
-  /// Cierra el teclado y deja a la vista la tarjeta del color confirmado.
-  ///
-  /// El color ya está en el formulario; esto solo evita que el teclado o el
-  /// desplazamiento oculten la confirmación en el celular.
-  void _mostrarTarjetaColor() {
-    FocusScope.of(context).unfocus();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final contexto = _tarjetaColor.currentContext;
-      if (!mounted || contexto == null) {
-        return;
-      }
-      Scrollable.ensureVisible(
-        contexto,
-        alignment: 0.2,
-        duration: StyleMateTheme.motionStandard,
-        curve: Curves.easeOut,
-      );
-    });
-  }
-
-  /// Cierra el editor manual sin borrar el texto escrito: si el mismo gesto
-  /// dispara dos veces (acción del teclado y botón), la segunda invocación
-  /// sigue viendo el color y es idempotente. El texto se limpia al abrir de
-  /// nuevo el editor.
-  void _cerrarEditorManual() {
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _mostrandoColorPersonalizado = false;
-      _editandoColor = false;
-      _errorColorManual = null;
-    });
-  }
-
-  /// ID de catálogo cuyo nombre visible coincide con [nombre], si existe.
-  static String? _idPaletaDe(String nombre) {
-    final buscado = normalizarNombreColor(nombre);
-    if (buscado.isEmpty) {
-      return null;
-    }
-    for (final entrada in ProfilePreferenceCatalog.colorLabels.entries) {
-      if (normalizarNombreColor(entrada.value) == buscado) {
-        return entrada.key;
-      }
-    }
-    return null;
-  }
-
-  /// «Agregar color» acepta cualquier texto no vacío.
-  ///
-  /// Si coincide con la paleta se guarda su ID estable; si es un HEX se usa
-  /// solo para calcular la muestra y se guarda un nombre legible; cualquier
-  /// otro nombre («verde agua», «vino», «12345») se conserva tal cual. Nunca
-  /// se muestra el código HEX.
-  ///
-  /// Es idempotente: una segunda invocación del mismo gesto (teclado + botón)
-  /// no hace nada porque el editor ya se cerró. [valorEnviado] es el texto que
-  /// entrega la acción «Listo» del teclado.
-  void _applyCustomColor([String? valorEnviado]) {
-    if (!_mostrandoColorPersonalizado) {
-      return;
-    }
-    final enviado = (valorEnviado ?? '').trim();
-    final texto = enviado.isNotEmpty ? enviado : _customColor.text.trim();
-    if (texto.isEmpty) {
-      setState(() => _errorColorManual = 'Escribe un color para agregarlo');
-      return;
-    }
-    final muestra = muestraColorPrenda(texto);
-    final visible = nombreColorVisible(texto);
-    final nombre = visible.isEmpty ? nombreColorAproximado(muestra) : visible;
-    final idPaleta = _idPaletaDe(nombre);
-    if (idPaleta != null) {
-      _selectPaletteColor(idPaleta);
-      return;
-    }
-    widget.viewModel.setCustomColor(nombre);
-    if (widget.viewModel.customColorError != null) {
-      // El ViewModel limita longitud o exige letras; esta pantalla acepta
-      // todo texto no vacío, así que se conserva con su slug coherente.
-      widget.viewModel.setColorLibre(nombre);
-    }
-    if (widget.viewModel.form.color.trim().isEmpty) {
-      // No se confirmó (p. ej. el ViewModel está ocupado): se conserva el
-      // texto y el editor abierto para reintentar, sin rebotar.
-      setState(
-        () => _errorColorManual =
-            'No se pudo agregar el color. Inténtalo de nuevo.',
-      );
-      return;
-    }
-    _cerrarEditorManual();
-    _mostrarTarjetaColor();
-  }
-
   Future<void> _save() async {
-    final vm = widget.viewModel;
+    final vm = _vm;
     // La categoría es obligatoria: se bloquea aquí, conservando el formulario
     // y guiando a la sección. El ViewModel mantiene su validación como última
     // barrera antes de cualquier INSERT/UPDATE.
@@ -294,7 +190,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (accion == null || !mounted) return;
     final prepared = await _fotoNativa(accion == WardrobeRoutes.camera);
     if (prepared != null && mounted) {
-      widget.viewModel.setNewPhoto(prepared);
+      _vm.setNewPhoto(prepared);
     }
   }
 
@@ -362,8 +258,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
       }
     }
     try {
-      final servicio = widget.viewModel.garmentService;
-      final uid = widget.viewModel.uid;
+      final servicio = _vm.garmentService;
+      final uid = _vm.uid;
       final localPath = resultado.localPath!;
       final preparada = kIsWeb && bytes != null
           ? await servicio.storePhotoBytes(
@@ -391,7 +287,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   /// TASK-141: recuerda la foto recién subida como borrador persistente hasta
   /// que la prenda se registre o se descarte desde Mi armario.
   Future<void> _recordarPendiente(PreparedPhoto foto) async {
-    if (widget.viewModel.isEditing || foto.storagePath.isEmpty) {
+    if (_vm.isEditing || foto.storagePath.isEmpty) {
       return;
     }
     await const PendingPhotoStore().add(
@@ -511,21 +407,50 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   /// Hoja de origen compartida: Cámara o Galería; sin selector duplicado.
+  ///
+  /// TASK-193: acabado Old Money (crema/dorado/café) conservando las mismas
+  /// etiquetas, permisos y acciones de cámara/galería.
   Future<String?> _mostrarEleccionFuenteFoto() async {
     return showModalBottomSheet<String>(
       context: context,
+      backgroundColor: StyleMateColors.oldMoneyCream,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        side: BorderSide(color: StyleMateColors.oldMoneyGold),
+      ),
       builder: (sheetContext) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
+              const Text(
+                'Elegir foto',
+                style: TextStyle(
+                  fontFamily: StyleMateTypography.fontDisplay,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: _cafeOldMoney,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Toma una foto nueva o elige una de tu galería.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: StyleMateColors.oldMoneyMuted,
+                ),
+              ),
+              const SizedBox(height: 16),
               Row(
                 children: <Widget>[
                   Expanded(
                     child: StyleMateButton(
                       icon: Icons.photo_camera,
                       label: 'Cámara',
+                      backgroundColor: _cafeOldMoney,
+                      foregroundColor: StyleMateColors.oldMoneyCream,
                       onPressed: () =>
                           Navigator.of(sheetContext).pop(WardrobeRoutes.camera),
                     ),
@@ -535,6 +460,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     child: StyleMateButton(
                       icon: Icons.photo_library,
                       label: 'Galería',
+                      backgroundColor: StyleMateColors.oldMoneyCream,
+                      foregroundColor: _cafeOldMoney,
                       onPressed: () =>
                           Navigator.of(sheetContext)
                               .pop(WardrobeRoutes.gallery),
@@ -551,22 +478,41 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   Widget _ctaGuardar(RegisterViewModel vm) => RegisterGradientButton(
     buttonKey: const ValueKey<String>('register-guardar'),
-    label: 'Guardar',
+    label: 'Guardar prenda',
     semanticLabel: vm.isBusy ? 'Cargando' : null,
     icon: Icons.checkroom,
     onPressed: vm.isBusy ? null : _save,
   );
 
   PreferredSizeWidget _buildAppBar(RegisterViewModel vm) {
-    return StyleMateAppBar(
-      title: vm.isEditing ? 'Editar prenda' : 'Registrar prenda',
+    return AppBar(
+      backgroundColor: StyleMateColors.oldMoneyCream,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      shape: const Border(
+        bottom: BorderSide(color: StyleMateColors.oldMoneyLine),
+      ),
+      leadingWidth: 60,
       leading: Padding(
         padding: const EdgeInsetsDirectional.only(start: 8),
         child: IconButton(
           key: const ValueKey<String>('volver-registro'),
           tooltip: 'Volver',
           onPressed: _cancel,
-          icon: const Icon(Icons.arrow_back),
+          icon: const Icon(
+            Icons.arrow_back,
+            color: StyleMateColors.oldMoneyGold,
+          ),
+        ),
+      ),
+      title: Text(
+        vm.isEditing ? 'Editar prenda' : 'Registrar prenda',
+        style: const TextStyle(
+          fontFamily: StyleMateTypography.fontDisplay,
+          fontSize: 22,
+          fontWeight: FontWeight.w600,
+          color: _cafeOldMoney,
         ),
       ),
     );
@@ -584,66 +530,60 @@ class _RegisterScreenState extends State<RegisterScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         if (!vm.isEditing) ...<Widget>[
-          _buildCabecera(),
-          const SizedBox(height: 24),
+          _buildDeteccionPill(),
+          const SizedBox(height: 12),
         ],
+        // TASK-161: sin tarjeta de cabecera; la pantalla empieza en la foto.
         _buildFotoProtagonista(vm),
         const SizedBox(height: 18),
-        _buildCategoria(vm),
-        if (vm.form.categoria == 'accesorios') ...<Widget>[
-          const SizedBox(height: 18),
-          _buildSubcategoriaAccesorios(vm),
-        ],
-        const SizedBox(height: 18),
-        _buildColorCard(vm),
+        // TASK-168: la IA propone categoría y color; los lápices permiten
+        // corregirlos sin bloquear el guardado.
+        _buildAnalisis(vm),
+        // TASK-193: la subcategoría se retiró de la interfaz; el dato histórico
+        // sigue en el modelo y se conserva al editar sin tocarlo.
         // TASK-125: el CTA queda al final del contenido, con aire suficiente
-        // para no aparecer pegado a la tarjeta de color al deslizar.
+        // para no aparecer pegado a la tarjeta de análisis al deslizar.
         const SizedBox(height: 44),
         _ctaGuardar(vm),
       ],
     );
   }
 
-  /// Logo oficial arriba y, al lado, el nombre del espacio y su invitación.
-  Widget _buildCabecera() {
-    return Semantics(
-      container: true,
-      header: true,
-      label: 'Mi armario. Añade una nueva prenda a tu closet.',
-      child: Row(
-        children: <Widget>[
-          const StyleMateLogo(width: 104),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: const <Widget>[
-                Text(
-                  'Mi armario',
-                  softWrap: true,
-                  style: TextStyle(
-                    fontFamily: StyleMateTheme.kFontFamily,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                    color: StyleMateTheme.contrast,
-                    height: 1.15,
-                  ),
-                ),
-                SizedBox(height: 2),
-                Text(
-                  'Añade una nueva prenda a tu closet',
-                  softWrap: true,
-                  style: TextStyle(
-                    fontFamily: StyleMateTheme.kFontFamily,
-                    fontSize: 14,
-                    color: StyleMateTheme.muted,
-                    height: 1.3,
-                  ),
-                ),
-              ],
+  /// TASK-190: píldora Old Money que anuncia la detección automática.
+  Widget _buildDeteccionPill() {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        key: const ValueKey<String>('register-deteccion-automatica'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: StyleMateColors.oldMoneyCream,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: StyleMateColors.oldMoneyGold),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              Icons.auto_awesome,
+              size: 14,
+              color: StyleMateColors.oldMoneyGold,
             ),
-          ),
-        ],
+            SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                'Detección automática',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: _cafeOldMoney,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -651,6 +591,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget _buildFotoProtagonista(RegisterViewModel vm) {
     final editing = vm.isEditing;
     final hasNew = vm.newPhoto != null;
+    // TASK-161/190: sin foto todavía → marco punteado dorado y texto de
+    // detección automática.
+    final sinFoto =
+        vm.previewPhoto.signedUrl.trim().isEmpty &&
+        vm.previewPhoto.bytes == null;
     final label = editing
         ? (hasNew ? 'Foto nueva seleccionada' : 'Foto actual de la prenda')
         : 'Vista previa de la foto elegida';
@@ -668,13 +613,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ),
           const SizedBox(height: 6),
         ],
-        RegisterPhotoFrame(
-          photo: vm.previewPhoto,
-          label: label,
-          height: 260,
-          fit: BoxFit.contain,
-          showFrame: false,
-        ),
+        if (sinFoto)
+          const RegisterPhotoPlaceholder()
+        else
+          RegisterPhotoFrame(
+            photo: vm.previewPhoto,
+            label: label,
+            height: 260,
+            fit: BoxFit.contain,
+            showFrame: false,
+          ),
         if (_procesandoFoto) ...<Widget>[
           const SizedBox(height: 8),
           const Row(
@@ -696,10 +644,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
         ],
         const SizedBox(height: 12),
         if (editing) ...<Widget>[
+          // TASK-193: acabado Old Money (crema/dorado/café) conservando la
+          // clave, el permiso y la acción de cámara/galería.
           StyleMateButton(
             key: const ValueKey<String>('edit-change-photo'),
             label: 'Cambiar foto',
             icon: Icons.photo_camera,
+            backgroundColor: StyleMateColors.oldMoneyCream,
+            foregroundColor: _cafeOldMoney,
             onPressed: vm.isBusy ? null : _changePhoto,
           ),
           if (hasNew) ...<Widget>[
@@ -719,6 +671,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   key: const ValueKey<String>('register-tomar-foto'),
                   icon: Icons.photo_camera,
                   label: 'Tomar foto',
+                  backgroundColor: _cafeOldMoney,
+                  foregroundColor: Colors.white,
+                  borderColor: _cafeOldMoney,
                   onPressed: vm.isBusy
                       ? null
                       : () => _elegirFotoInicial(WardrobeRoutes.camera),
@@ -730,6 +685,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   key: const ValueKey<String>('register-galeria'),
                   icon: Icons.photo_library,
                   label: 'Galería',
+                  backgroundColor: Colors.transparent,
+                  foregroundColor: _cafeOldMoney,
+                  borderColor: StyleMateColors.oldMoneyGold,
                   onPressed: vm.isBusy
                       ? null
                       : () => _elegirFotoInicial(WardrobeRoutes.gallery),
@@ -742,456 +700,349 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  Widget _buildCategoria(RegisterViewModel vm) {
-    final form = vm.form;
-    final mostrarError =
-        _intentoGuardarSinCategoria && form.categoria.trim().isEmpty;
+  /// Analiza la foto preparada y rellena categoría y color si están vacíos.
+  ///
+  /// Nunca bloquea: si falla o tarda, los lápices permiten fijar los valores y
+  /// «Guardar prenda» sigue disponible.
+  Future<void> _analizarPrenda() async {
+    final vm = _vm;
+    if (vm.isEditing ||
+        vm.photo.localPath.trim().isEmpty ||
+        vm.form.categoria.trim().isNotEmpty ||
+        vm.form.color.trim().isNotEmpty) {
+      return;
+    }
+    setState(() => _analizando = true);
+    try {
+      Uint8List? bytes = vm.photoBytes ?? vm.photo.bytes;
+      if (bytes == null || bytes.isEmpty) {
+        if (kIsWeb) {
+          bytes = null;
+        } else {
+          bytes = await readFileBytes(vm.photo.localPath);
+        }
+      }
+      final analisis = await widget.analysis.analyze(
+        imagePath: vm.photo.localPath,
+        bytes: bytes ?? Uint8List(0),
+      );
+      if (!mounted) {
+        return;
+      }
+      // Solo rellena lo que siga vacío: nunca pisa una elección manual.
+      if (analisis.categoria != null && vm.form.categoria.trim().isEmpty) {
+        vm.setCategoria(analisis.categoria!);
+      }
+      if (analisis.color != null && vm.form.color.trim().isEmpty) {
+        vm.setColorLibre(analisis.color!);
+      }
+    } catch (_) {
+      // Respaldo: los lápices fijan categoría y color.
+    } finally {
+      if (mounted) {
+        setState(() => _analizando = false);
+      }
+    }
+  }
+
+  /// Tarjeta blanca redondeada con categoría y color detectados y editables.
+  Widget _buildAnalisis(RegisterViewModel vm) {
+    final categoria = vm.form.categoria.trim();
+    final color = vm.form.color.trim();
+    final mostrarError = _intentoGuardarSinCategoria && categoria.isEmpty;
     return Semantics(
       key: _seccionCategoria,
       container: true,
-      label: 'Categoría obligatoria',
-      child: RegisterSectionCard(
+      label: 'Categoría y color de la prenda',
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+        decoration: BoxDecoration(
+          color: StyleMateColors.oldMoneyCream,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: StyleMateColors.oldMoneyGold.withValues(alpha: 0.45),
+          ),
+        ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            const Text(
-              'Categoría de la prenda',
-              style: TextStyle(
-                fontFamily: StyleMateTheme.kFontFamily,
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: StyleMateTheme.contrast,
-              ),
-            ),
-            const SizedBox(height: 12),
-            SingleChildScrollView(
-              key: const ValueKey<String>('register-categoria'),
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                children: <Widget>[
-                  for (final id in GarmentFormState.categorias)
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 8),
-                      child: StyleMateCatalogChip(
-                        key: ValueKey<String>('register-categoria-chip-$id'),
-                        value: 'register-categoria-chip-$id',
-                        label: GarmentFormState.etiqueta(id),
-                        selected: form.categoria == id,
-                        onSelected: (_) => vm.setCategoria(id),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            if (mostrarError) ...<Widget>[
-              const SizedBox(height: 8),
-              Semantics(
-                liveRegion: true,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    const Icon(
-                      Icons.error_outline,
-                      size: 16,
-                      color: StyleMateTheme.error,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        WardrobeMessages.categoryRequired,
-                        key: const ValueKey<String>('register-categoria-error'),
-                        style: const TextStyle(
-                          fontFamily: StyleMateTheme.kFontFamily,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: StyleMateTheme.error,
-                          height: 1.35,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 4),
-            Semantics(
-              label: 'Desliza para ver más categorías',
-              child: Text(
-                'Desliza para ver más categorías',
-                style: const TextStyle(
+            if (_analizando) ...<Widget>[
+              const Text(
+                '✨ Analizando prenda con IA...',
+                key: ValueKey<String>('register-analizando'),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
                   fontSize: 12,
+                  fontWeight: FontWeight.w600,
                   color: StyleMateTheme.muted,
                 ),
               ),
+              const Divider(height: 18),
+            ],
+            _filaAnalisis(
+              clave: 'register-analisis-categoria',
+              etiqueta: 'Categoría:',
+              valor: categoria.isEmpty
+                  ? 'Sin definir'
+                  : GarmentFormState.etiqueta(categoria),
+              onEditar: _editarCategoria,
             ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Selector manual del tipo de accesorio. Solo se muestra con la categoría
-  /// «Accesorios». TASK-143: se pueden marcar VARIOS complementos a la vez
-  /// (aretes + cadena + pulsera) y «Cabello» es una sola opción general que
-  /// representa cualquier pieza de cabello, histórica o nueva.
-  Widget _buildSubcategoriaAccesorios(RegisterViewModel vm) {
-    final actuales = SubcategoriaCatalog.separar(vm.form.subcategoria).toSet();
-    final esCabello = actuales.any(SubcategoriaCatalog.esCabello);
-    final representados = <String>{
-      ..._subtiposAccesorio,
-      ..._subtiposCabello,
-      SubcategoriaCatalog.otroAccesorio,
-      SubcategoriaCatalog.grupoCabello,
-    };
-    // Valores históricos no representados por ningún chip se conservan
-    // visibles para poder editarlos o quitarlos.
-    final historicos = actuales.where((id) => !representados.contains(id));
-
-    Widget chip(String id) => StyleMateCatalogChip(
-      key: ValueKey<String>('register-subcategoria-chip-$id'),
-      value: 'register-subcategoria-chip-$id',
-      label: SubcategoriaCatalog.etiqueta(id),
-      selected: actuales.contains(SubcategoriaCatalog.canonico(id)),
-      onSelected: (_) => vm.alternarSubcategoria(id),
-    );
-
-    return Semantics(
-      container: true,
-      label: 'Subcategoría del accesorio, selección múltiple',
-      child: RegisterSectionCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            const Text(
-              'Subcategoría',
-              style: TextStyle(
-                fontFamily: StyleMateTheme.kFontFamily,
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: StyleMateTheme.contrast,
-              ),
-            ),
-            const SizedBox(height: 10),
-            // Misma presentación horizontal que la categoría: fila de chips
-            // desplazable, con la selección visible.
-            SingleChildScrollView(
-              key: const ValueKey<String>('register-subcategoria-accesorios'),
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                children: <Widget>[
-                  for (final id in <String>[
-                    ..._subtiposAccesorio,
-                    ...historicos,
-                  ])
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 8),
-                      child: chip(id),
-                    ),
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 8),
-                    child: StyleMateCatalogChip(
-                      key: const ValueKey<String>(
-                        'register-subcategoria-grupo-cabello',
-                      ),
-                      value: 'register-subcategoria-grupo-cabello',
-                      label: 'Cabello',
-                      selected: esCabello,
-                      onSelected: (_) => vm.alternarCabello(),
-                    ),
-                  ),
-                  chip(SubcategoriaCatalog.otroAccesorio),
-                ],
-              ),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Puedes marcar varios accesorios a la vez.',
-              style: TextStyle(fontSize: 12, color: StyleMateTheme.muted),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // Color (oficial, 100 % manual)
-  // ---------------------------------------------------------------------------
-
-  Widget _buildColorCard(RegisterViewModel vm) {
-    final chosenId = vm.form.colorId;
-    final nombreVisible = nombreColorVisible(vm.form.color);
-    final tieneColor = chosenId != null || vm.form.color.trim().isNotEmpty;
-    final esPalette =
-        chosenId != null &&
-        ProfilePreferenceCatalog.colorIds.contains(chosenId);
-
-    return Semantics(
-      container: true,
-      label: 'Color de la prenda, selección manual',
-      child: AuthCard(
-        key: const ValueKey<String>('register-color'),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            const SizedBox(height: 4),
-            const Text(
-              'Color de la prenda',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: StyleMateTheme.contrast,
-              ),
-            ),
-            const SizedBox(height: 14),
-            if (tieneColor &&
-                !_editandoColor &&
-                !_mostrandoColorPersonalizado) ...<Widget>[
-              KeyedSubtree(
-                key: _tarjetaColor,
-                child: _buildColorSeleccionadoCard(
-                  etiqueta: esPalette
-                      ? (ProfilePreferenceCatalog.colorLabels[chosenId] ??
-                            chosenId)
-                      : (nombreVisible.isEmpty
-                            ? 'Color personalizado'
-                            : nombreVisible),
-                  muestra: muestraColorPrenda(vm.form.color, chosenId),
-                  onCambiar: _abrirPaletaDeColor,
-                ),
-              ),
-              Wrap(
-                spacing: 4,
-                children: <Widget>[
-                  TextButton(
-                    key: const ValueKey<String>('register-color-write'),
-                    onPressed: () => setState(() {
-                      _customColor.text = nombreColorVisible(vm.form.color);
-                      _mostrandoColorPersonalizado = true;
-                      _editandoColor = true;
-                      _errorColorManual = null;
-                    }),
-                    child: const Text('Escribir color'),
-                  ),
-                  TextButton(
-                    key: const ValueKey<String>('register-color-remove'),
-                    onPressed: () {
-                      vm.limpiarColor();
-                      _cerrarEditorManual();
-                    },
-                    child: const Text('Quitar color'),
-                  ),
-                ],
-              ),
-            ] else ...<Widget>[
-              // TASK-125: las dos acciones del color comparten una fila con el
-              // mismo ancho (Expanded) y la misma altura (IntrinsicHeight);
-              // el editor manual se abre debajo sin una tercera columna.
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Expanded(
-                      child: StyleMateButton(
-                        key: const ValueKey<String>('register-color-pick'),
-                        label: 'Elegir color',
-                        icon: Icons.palette_outlined,
-                        onPressed: _abrirPaletaDeColor,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: StyleMateButton(
-                        key: const ValueKey<String>(
-                          'register-color-custom-toggle',
-                        ),
-                        label: 'Agregar color',
-                        icon: Icons.add,
-                        variant: StyleMateButtonType.secondary,
-                        onPressed: () => setState(() {
-                          _mostrandoColorPersonalizado =
-                              !_mostrandoColorPersonalizado;
-                          if (_mostrandoColorPersonalizado) {
-                            _customColor.clear();
-                          } else {
-                            _editandoColor = false;
-                          }
-                        }),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (_mostrandoColorPersonalizado) ...<Widget>[
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
-                  decoration: BoxDecoration(
-                    color: StyleMateTheme.complementary,
-                    borderRadius: BorderRadius.circular(
-                      StyleMateTheme.radiusXL16,
-                    ),
-                    border: Border.all(color: StyleMateTheme.line),
-                  ),
-                  child: Row(
-                    children: <Widget>[
-                      Container(
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: muestraColorPrenda(_customColor.text),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: StyleMateTheme.line),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          key: const ValueKey<String>('register-color-custom'),
-                          controller: _customColor,
-                          onChanged: (_) =>
-                              setState(() => _errorColorManual = null),
-                          onSubmitted: _applyCustomColor,
-                          textInputAction: TextInputAction.done,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF2E1A47),
-                          ),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            border: InputBorder.none,
-                            hintText: 'Escribe un color (ej. verde agua)',
-                            hintStyle: TextStyle(
-                              color: StyleMateTheme.muted,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w400,
-                            ),
-                          ),
-                        ),
-                      ),
-                      IconButton.filled(
-                        key: const ValueKey<String>(
-                          'register-color-custom-use',
-                        ),
-                        tooltip: 'Agregar este color',
-                        style: IconButton.styleFrom(
-                          backgroundColor: const Color(0xFFB39DDB),
-                          foregroundColor: StyleMateTheme.contrast,
-                        ),
-                        onPressed: _applyCustomColor,
-                        icon: const Icon(Icons.check),
-                      ),
-                    ],
-                  ),
-                ),
-                if (_errorColorManual != null ||
-                    vm.customColorError != null) ...<Widget>[
-                  const SizedBox(height: 6),
-                  Text(
-                    _errorColorManual ?? vm.customColorError!,
-                    key: const ValueKey<String>('register-color-custom-error'),
-                    style: TextStyle(fontSize: 12, color: StyleMateTheme.error),
-                  ),
-                ],
-              ],
-              if (tieneColor)
-                Align(
+            if (_categoriaError != null)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 4, end: 8),
+                child: Align(
                   alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    key: const ValueKey<String>('register-color-remove'),
-                    onPressed: () {
-                      // Quitar color cierra también el editor manual.
-                      vm.limpiarColor();
-                      _cerrarEditorManual();
-                    },
-                    child: const Text('Quitar color'),
+                  child: Text(
+                    _categoriaError!,
+                    key: const ValueKey<String>('register-categoria-invalida'),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: StyleMateTheme.error,
+                    ),
                   ),
                 ),
+              ),
+            const Divider(height: 14),
+            _filaAnalisis(
+              clave: 'register-analisis-color',
+              etiqueta: 'Color:',
+              valor: color.isEmpty ? 'Sin definir' : color,
+              muestra: color.isEmpty
+                  ? null
+                  : muestraColorPrenda(color, vm.form.colorId),
+              onEditar: _editarColor,
+            ),
+            const Divider(height: 14),
+            // TASK-180: nombre libre de la prenda. Opcional: vacío se guarda
+            // como `null` (`nombre_etiqueta`) y no bloquea el registro.
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: TextField(
+                key: const ValueKey<String>('register-etiqueta-campo'),
+                controller: _etiqueta,
+                maxLength: 60,
+                textInputAction: TextInputAction.done,
+                onChanged: vm.setNombreEtiqueta,
+                decoration: const InputDecoration(
+                  labelText: 'Etiqueta (opcional)',
+                  hintText: 'Ej. Blusa favorita',
+                  isDense: true,
+                ),
+              ),
+            ),
+            if (mostrarError) ...<Widget>[
+              const SizedBox(height: 6),
+              Row(
+                children: <Widget>[
+                  const Icon(
+                    Icons.error_outline,
+                    size: 16,
+                    color: StyleMateTheme.error,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      WardrobeMessages.categoryRequired,
+                      key: const ValueKey<String>('register-categoria-error'),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: StyleMateTheme.error,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ],
-            const SizedBox(height: 4),
           ],
         ),
       ),
     );
   }
 
-  /// «Cambiar color» reabre la rueda de tonalidad con el color actual; el
-  /// detalle del editor manual se conserva para «Agregar color».
-  Future<void> _abrirPaletaDeColor() async {
-    final form = widget.viewModel.form;
-    final tieneColor = form.colorId != null || form.color.trim().isNotEmpty;
-    final color = await showRegisterColorWheel(
-      context,
-      inicial: tieneColor
-          ? muestraColorPrenda(form.color, form.colorId)
-          : const Color(0xFF8B5CF6),
+  Widget _filaAnalisis({
+    required String clave,
+    required String etiqueta,
+    required String valor,
+    required VoidCallback onEditar,
+    Color? muestra,
+  }) {
+    return Row(
+      children: <Widget>[
+        if (muestra != null) ...<Widget>[
+          Container(
+            width: 14,
+            height: 14,
+            decoration: BoxDecoration(
+              color: muestra,
+              shape: BoxShape.circle,
+              border: Border.all(color: StyleMateColors.oldMoneyLine),
+            ),
+          ),
+          const SizedBox(width: 6),
+        ],
+        // Etiqueta y valor se reparten el ancho y recortan con elipsis: no
+        // desbordan ni con fuente al 200 %.
+        Flexible(
+          flex: 3,
+          child: Text(
+            etiqueta,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 13,
+              color: StyleMateColors.oldMoneyMuted,
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          flex: 4,
+          child: Text(
+            valor,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: _cafeOldMoney,
+            ),
+          ),
+        ),
+        IconButton(
+          key: ValueKey<String>(clave),
+          tooltip: etiqueta == 'Categoría:'
+              ? 'Editar categoría'
+              : 'Editar color',
+          visualDensity: VisualDensity.compact,
+          constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+          onPressed: onEditar,
+          icon: const Icon(
+            Icons.edit,
+            size: 19,
+            color: StyleMateColors.oldMoneyGold,
+          ),
+        ),
+      ],
     );
-    if (color == null || !mounted) {
-      return;
-    }
-    final nombre = nombreColorAproximado(color);
-    final idPaleta = _idPaletaDe(nombre);
-    if (idPaleta != null) {
-      _selectPaletteColor(idPaleta);
-      return;
-    }
-    widget.viewModel.setCustomColor(nombre);
-    _cerrarEditorManual();
-    _mostrarTarjetaColor();
   }
 
-  Widget _buildColorSeleccionadoCard({
-    required String etiqueta,
-    Color? muestra,
-    required VoidCallback onCambiar,
-  }) {
-    return Container(
-      key: const ValueKey<String>('register-color-seleccionado'),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: StyleMateTheme.secondary,
-        borderRadius: BorderRadius.circular(StyleMateTheme.radiusM12),
-        border: Border.all(color: StyleMateTheme.primary),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: [
-              // Solo el círculo con el color elegido, sin código a la vista.
-              Container(
-                width: 26,
-                height: 26,
-                decoration: BoxDecoration(
-                  color: muestra ?? StyleMateTheme.secondary,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: StyleMateTheme.line, width: 1),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  etiqueta,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: StyleMateTheme.contrast,
-                  ),
-                ),
-              ),
-            ],
+  /// TASK-190: lápiz de categoría con diálogo de texto libre. Solo se acepta
+  /// una etiqueta del catálogo; un texto desconocido conserva el valor previo
+  /// y deja el aviso «Categoría inválida» bajo la fila.
+  Future<void> _editarCategoria() async {
+    final actual = _vm.form.categoria.trim();
+    var escrito = actual.isEmpty ? '' : GarmentFormState.etiqueta(actual);
+    final texto = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: StyleMateColors.oldMoneyCream,
+        title: const Text(
+          'Categoría de la prenda',
+          style: TextStyle(color: _cafeOldMoney),
+        ),
+        content: TextFormField(
+          key: const ValueKey<String>('register-analisis-categoria-campo'),
+          initialValue: escrito,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          decoration: const InputDecoration(hintText: 'Ej. Pantalones'),
+          onChanged: (valor) => escrito = valor,
+          onFieldSubmitted: (valor) => Navigator.of(dialogContext).pop(valor),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancelar'),
           ),
-          StyleMateChangeButton(
-            buttonKey: const ValueKey<String>('register-color-correct'),
-            label: 'Cambiar color',
-            onPressed: onCambiar,
+          TextButton(
+            key: const ValueKey<String>('register-analisis-categoria-aceptar'),
+            onPressed: () => Navigator.of(dialogContext).pop(escrito),
+            child: const Text('Aceptar'),
           ),
         ],
       ),
     );
+    if (texto == null || !mounted) {
+      return;
+    }
+    final id = _categoriaDesdeTexto(texto);
+    if (id == null) {
+      setState(() => _categoriaError = 'Categoría inválida');
+      return;
+    }
+    setState(() => _categoriaError = null);
+    _vm.setCategoria(id);
+  }
+
+  /// Normaliza mayúsculas y tildes y devuelve el ID real del catálogo, o
+  /// `null` si el texto no corresponde a una etiqueta permitida.
+  String? _categoriaDesdeTexto(String texto) {
+    final clave = normalizarNombreColor(texto);
+    final directa = _categoriasPorTexto[clave];
+    if (directa != null) {
+      return directa;
+    }
+    // Aceptar sin cambios la etiqueta real de la categoría ya guardada
+    // (p. ej. «Carteras»), aunque no esté en la lista de entrada manual.
+    final actual = _vm.form.categoria.trim();
+    if (actual.isNotEmpty &&
+        normalizarNombreColor(GarmentFormState.etiqueta(actual)) == clave) {
+      return actual;
+    }
+    return null;
+  }
+
+  /// Lápiz de color: diálogo con campo de texto libre, sin HEX.
+  Future<void> _editarColor() async {
+    var escrito = _vm.form.color;
+    final texto = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: StyleMateColors.oldMoneyCream,
+        title: const Text(
+          'Color de la prenda',
+          style: TextStyle(color: _cafeOldMoney),
+        ),
+        content: TextFormField(
+          key: const ValueKey<String>('register-analisis-color-campo'),
+          initialValue: escrito,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          decoration: const InputDecoration(hintText: 'Ej. verde agua'),
+          onChanged: (valor) => escrito = valor,
+          onFieldSubmitted: (valor) => Navigator.of(dialogContext).pop(valor),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            key: const ValueKey<String>('register-analisis-color-aceptar'),
+            onPressed: () => Navigator.of(dialogContext).pop(escrito),
+            child: const Text('Aceptar'),
+          ),
+        ],
+      ),
+    );
+    if (texto == null || !mounted) {
+      return;
+    }
+    final limpio = texto.trim();
+    if (limpio.isEmpty) {
+      _vm.limpiarColor();
+      return;
+    }
+    // Cualquier texto no vacío se acepta; un HEX se convierte en nombre
+    // legible para no mostrarlo nunca.
+    final visible = nombreColorVisible(limpio);
+    final nombre = visible.isEmpty
+        ? nombreColorAproximado(muestraColorPrenda(limpio))
+        : visible;
+    _vm.setColorLibre(nombre);
   }
 
   // ---------------------------------------------------------------------------
@@ -1199,7 +1050,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   // ---------------------------------------------------------------------------
 
   Widget _buildSuccess({required Key key}) {
-    final vm = widget.viewModel;
+    final vm = _vm;
     final editing = vm.isEditing;
     final form = vm.form;
     return Semantics(
@@ -1392,62 +1243,32 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: StyleMateTheme.secondary,
+      backgroundColor: StyleMateColors.oldMoneyBackground,
       resizeToAvoidBottomInset: true,
-      appBar: _buildAppBar(widget.viewModel),
+      appBar: _buildAppBar(_vm),
       body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, _) => Stack(
-            fit: StackFit.expand,
-            children: <Widget>[
-              Positioned.fill(
-                child: ExcludeSemantics(
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: const RegisterBackdropPainter(),
-                      isComplex: false,
-                      willChange: false,
-                    ),
-                  ),
+        child: ListenableBuilder(
+          listenable: _vm,
+          builder: (context, _) {
+            return SingleChildScrollView(
+              controller: _scroll,
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 412),
+                  child: _buildBody(),
                 ),
               ),
-              Positioned.fill(
-                child: ExcludeSemantics(
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: const RegisterOrnamentPainter(),
-                      isComplex: false,
-                      willChange: false,
-                    ),
-                  ),
-                ),
-              ),
-              Positioned.fill(
-                child: ListenableBuilder(
-                  listenable: widget.viewModel,
-                  builder: (context, _) {
-                    return SingleChildScrollView(
-                      controller: _scroll,
-                      padding: const EdgeInsets.fromLTRB(24, 32, 24, 16),
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 412),
-                        child: _buildBody(),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
   }
 
   Widget _buildBody() {
-    final vm = widget.viewModel;
+    final vm = _vm;
     switch (vm.status) {
       case RegisterState.validando:
       case RegisterState.comprimiendo:
@@ -1484,7 +1305,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       case RegisterState.comprimiendo:
         return 'Estamos reduciendo el tamaño de la foto…';
       case RegisterState.guardando:
-        return widget.viewModel.isEditing
+        return _vm.isEditing
             ? 'Guardando los cambios de la prenda…'
             : 'Guardando el registro de la prenda…';
       default:
@@ -1497,7 +1318,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget _errorState(String message) => StyleMateErrorState(
     key: const ValueKey<String>('register-error'),
     message: message,
-    onRetry: widget.viewModel.retry,
+    onRetry: _vm.retry,
     onBack: _cancel,
     backLabel: 'Cancelar',
   );

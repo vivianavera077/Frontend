@@ -1,66 +1,226 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
+import 'package:stylemate/core/widgets/stylemate_photo.dart';
 import 'package:stylemate/features/stats/models/stats_models.dart';
 import 'package:stylemate/features/stats/view_models/estadisticas_view_model.dart';
 import 'package:stylemate/features/stats/views/estadisticas_tab.dart';
+import 'package:stylemate/features/stats/widgets/stats_charts.dart';
 import 'package:stylemate/features/stats/widgets/stats_widgets.dart';
 
 import '../support/fake_stats_service.dart';
 
-Future<EstadisticasViewModel> _vmConDatos() async {
+Future<EstadisticasViewModel> _vmConDatos({bool conSerieDiaria = true}) async {
   final vm = EstadisticasViewModel(
-    service: FakeStatsService(snapshot: snapshotDePrueba()),
+    service: FakeStatsService(
+      snapshot: snapshotDePrueba(conSerieDiaria: conSerieDiaria),
+    ),
     hoy: '2026-11-28',
   );
   await vm.cargar();
   return vm;
 }
 
-Widget _app(EstadisticasViewModel vm, {VoidCallback? onVerGuardados}) =>
-    MaterialApp(
-      theme: StyleMateTheme.light(),
-      home: Scaffold(
-        body: EstadisticasTab(viewModel: vm, onVerGuardados: onVerGuardados),
-      ),
-    );
+Widget _app(
+  EstadisticasViewModel vm, {
+  VoidCallback? onVerGuardados,
+  String? Function(String garmentId)? fotoDe,
+  String Function(String garmentId)? etiquetaDe,
+}) => MaterialApp(
+  theme: StyleMateTheme.light(),
+  home: Scaffold(
+    body: EstadisticasTab(
+      viewModel: vm,
+      onVerGuardados: onVerGuardados,
+      fotoDe: fotoDe,
+      etiquetaDe: etiquetaDe,
+    ),
+  ),
+);
+
+List<Map<String, dynamic>> _serieCeros(int dias) => <Map<String, dynamic>>[
+  for (var i = 0; i < dias; i++)
+    <String, dynamic>{
+      'fecha': '2026-11-${(i + 1).toString().padLeft(2, '0')}',
+      'usos': 0,
+      'planificados': 0,
+    },
+];
 
 void main() {
-  testWidgets(
-    'P23 agrupa «Tu armario actual» y «En el periodo» sin cifras ficticias',
-    (tester) async {
-      final vm = await _vmConDatos();
-      await tester.pumpWidget(_app(vm));
-      await tester.pumpAndSettle();
+  testWidgets('P23: Resumen es el segmento por defecto con KPI y gráfico', (
+    tester,
+  ) async {
+    final vm = await _vmConDatos();
+    await tester.pumpWidget(_app(vm));
+    await tester.pumpAndSettle();
 
-      expect(find.text('Tu armario actual'), findsOneWidget);
-      expect(find.text('Tu armario hoy'), findsNothing);
-      expect(find.text('En el periodo'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('stats-prendas-actuales')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('stats-outfits-guardados')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('stats-usados-distintos')),
-        findsOneWidget,
-      );
-      expect(find.byKey(const ValueKey('stats-registros-uso')), findsOneWidget);
-      expect(find.text('12'), findsWidgets);
-      expect(find.text('5'), findsWidgets);
-      expect(
-        find.textContaining('Total actual · no cambia con el filtro'),
-        findsNothing,
-      );
-      expect(find.textContaining('Actualizado el'), findsOneWidget);
-      expect(find.text('Últimos 30 días'), findsWidgets);
-      expect(tester.takeException(), isNull);
-      vm.dispose();
-    },
-  );
+    expect(find.byKey(const ValueKey('stats-subtab-resumen')), findsOneWidget);
+    expect(find.byKey(const ValueKey('stats-subtab-uso')), findsOneWidget);
+    expect(find.text('Tu armario actual'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('stats-prendas-actuales')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('stats-outfits-guardados')),
+      findsOneWidget,
+    );
+    expect(find.text('12'), findsWidgets);
+    expect(find.text('Uso del periodo'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('stats-grafico-uso-sin-datos')),
+      findsNothing,
+    );
+    expect(find.text('En el periodo'), findsNothing);
+    expect(find.textContaining('Actualizado el'), findsOneWidget);
+    expect(find.text('Últimos 30 días'), findsWidgets);
+    expect(tester.takeException(), isNull);
+    vm.dispose();
+  });
+
+  testWidgets('Uso conserva rotación, prendas, glosario y Semantics', (
+    tester,
+  ) async {
+    final vm = await _vmConDatos();
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(_app(vm));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('stats-subtab-uso')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('En el periodo'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('stats-usados-distintos')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('stats-registros-uso')), findsOneWidget);
+    expect(find.byKey(const ValueKey('stats-rotacion-valor')), findsOneWidget);
+    expect(find.text('75 %'), findsWidgets);
+    expect(find.text('3 de 4 outfits guardados usados'), findsOneWidget);
+    expect(find.text('Usados'), findsOneWidget);
+    expect(find.text('Sin usar'), findsOneWidget);
+
+    // TASK-187: anillo grande (≈220–240 px) y tarjetas destacadas.
+    final anillo = tester.getSize(
+      find.byKey(const ValueKey('stats-rotacion-anillo')),
+    );
+    expect(anillo.width, greaterThanOrEqualTo(220));
+    expect(anillo.width, lessThanOrEqualTo(240));
+    expect(find.byKey(const ValueKey('stats-mas-usada')), findsOneWidget);
+    expect(find.byKey(const ValueKey('stats-menos-usada')), findsOneWidget);
+    expect(find.text('Más usada'), findsOneWidget);
+    expect(find.text('Menos usada'), findsOneWidget);
+    expect(find.text('Vestido verde'), findsOneWidget);
+    expect(find.text('0 usos'), findsOneWidget);
+    // Solo se muestra una prenda como más usada.
+    expect(find.text('Blusa azul'), findsOneWidget);
+    expect(find.text('Pantalón negro'), findsNothing);
+
+    expect(find.bySemanticsLabel(RegExp('Rotación 75 %')), findsWidgets);
+    expect(find.byKey(const ValueKey('stats-glosario')), findsOneWidget);
+    handle.dispose();
+    vm.dispose();
+  });
+
+  testWidgets('TASK-187: Más usada usa la foto real del inventario propio', (
+    tester,
+  ) async {
+    final vm = await _vmConDatos();
+    await tester.pumpWidget(
+      _app(
+        vm,
+        fotoDe: (garmentId) =>
+            garmentId == 'g-1' ? 'https://ejemplo.invalid/g-1.jpg' : null,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('stats-subtab-uso')));
+    await tester.pumpAndSettle();
+
+    final foto = tester.widget<StyleMatePhoto>(find.byType(StyleMatePhoto));
+    expect(foto.imageUrl, 'https://ejemplo.invalid/g-1.jpg');
+    // La prenda sin foto usa la inicial, no una imagen inventada.
+    expect(
+      find.byKey(const ValueKey('stats-menos-usada-inicial')),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('stats-menos-usada-inicial')))
+          .data,
+      'V',
+    );
+    expect(tester.takeException(), isNull);
+    vm.dispose();
+  });
+
+  testWidgets('TASK-187: sin foto se muestra la inicial de cada prenda', (
+    tester,
+  ) async {
+    final vm = await _vmConDatos();
+    await tester.pumpWidget(_app(vm));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('stats-subtab-uso')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(StyleMatePhoto), findsNothing);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('stats-mas-usada-inicial')))
+          .data,
+      'B',
+    );
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('stats-menos-usada-inicial')))
+          .data,
+      'V',
+    );
+    vm.dispose();
+  });
+
+  testWidgets('TASK-187: sin prendas las tarjetas informan sin inventar', (
+    tester,
+  ) async {
+    final snapshot = StatsSnapshot.fromJson(<String, dynamic>{
+      'totales': <String, dynamic>{
+        'prendasActuales': 0,
+        'outfitsGuardados': 0,
+        'outfitsUsadosDistintos': 0,
+        'eventosUso': 1,
+        'rotacionPorcentaje': 0,
+      },
+      'usosPorPrenda': <dynamic>[],
+      'menosUsadas': <dynamic>[],
+      'periodo': <String, dynamic>{
+        'desde': '2026-11-01',
+        'hasta': '2026-11-28',
+        'dias': 30,
+      },
+      'estado': 'con-datos',
+      'actualizadoEn': '2026-11-28T10:30:00.000Z',
+    });
+    final vm = EstadisticasViewModel(
+      service: FakeStatsService(snapshot: snapshot),
+      hoy: '2026-11-28',
+    );
+    await vm.cargar();
+    await tester.pumpWidget(_app(vm));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('stats-subtab-uso')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Aún no hay prendas usadas en el periodo.'),
+      findsOneWidget,
+    );
+    expect(find.text('No hay prendas sin usar en el periodo.'), findsOneWidget);
+    expect(find.byType(StyleMatePhoto), findsNothing);
+    expect(tester.takeException(), isNull);
+    vm.dispose();
+  });
 
   testWidgets('los filtros son los acordados y el periodo visible cambia', (
     tester,
@@ -82,6 +242,11 @@ void main() {
     expect(find.text('Últimos 7 días'), findsWidgets);
     expect(find.text('Últimos 30 días'), findsNothing);
 
+    // Cambiar de segmento no pierde el periodo elegido.
+    await tester.tap(find.byKey(const ValueKey('stats-subtab-uso')));
+    await tester.pumpAndSettle();
+    expect(find.text('Últimos 7 días'), findsWidgets);
+
     await tester.tap(find.byKey(const ValueKey('stats-personalizado')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('stats-desde')), findsOneWidget);
@@ -96,7 +261,7 @@ void main() {
       final llamadas = <Map<String, String>>[];
       final vm = EstadisticasViewModel(
         service: FakeStatsService(
-          snapshot: snapshotDePrueba(),
+          snapshot: snapshotDePrueba(conSerieDiaria: true),
           llamadas: llamadas,
         ),
         hoy: '2026-11-28',
@@ -150,36 +315,11 @@ void main() {
     },
   );
 
-  testWidgets('rotación y prendas llevan título, valor, leyenda y Semantics', (
-    tester,
-  ) async {
-    final vm = await _vmConDatos();
-    final handle = tester.ensureSemantics();
-    await tester.pumpWidget(_app(vm));
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const ValueKey('stats-rotacion-valor')), findsOneWidget);
-    expect(find.text('75 %'), findsWidgets);
-    expect(find.text('3 de 4 outfits guardados'), findsOneWidget);
-    expect(find.text('Usados'), findsOneWidget);
-    expect(find.text('Sin usar'), findsOneWidget);
-
-    expect(find.text('Más usada'), findsOneWidget);
-    expect(find.text('Menos usada'), findsOneWidget);
-    expect(find.text('Vestido verde'), findsOneWidget);
-    expect(find.text('0 usos en el periodo · Menos usada'), findsOneWidget);
-    // Solo se muestra una prenda como más usada.
-    expect(find.text('Blusa azul'), findsOneWidget);
-    expect(find.text('Pantalón negro'), findsNothing);
-
-    expect(find.bySemanticsLabel(RegExp('Rotación 75 %')), findsWidgets);
-    handle.dispose();
-    vm.dispose();
-  });
-
   testWidgets('las series retiradas ya no se muestran', (tester) async {
     final vm = await _vmConDatos();
     await tester.pumpWidget(_app(vm));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('stats-subtab-uso')));
     await tester.pumpAndSettle();
 
     for (final titulo in <String>[
@@ -229,6 +369,8 @@ void main() {
     final vm = await _vmConDatos();
     await tester.pumpWidget(_app(vm));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('stats-subtab-uso')));
+    await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('stats-glosario')), findsOneWidget);
     await tester.ensureVisible(find.text('¿Qué significan estas cifras?'));
@@ -264,6 +406,8 @@ void main() {
     await vm.cargar();
     await tester.pumpWidget(_app(vm));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('stats-subtab-uso')));
+    await tester.pumpAndSettle();
 
     expect(find.text('225 %'), findsWidgets);
     expect(
@@ -271,6 +415,117 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Revisa tus outfits guardados.'), findsOneWidget);
+    vm.dispose();
+  });
+
+  test('etiquetas del eje: diarias hasta 7 días y tramos de 7 después', () {
+    expect(etiquetasDelEje(0), isEmpty);
+    expect(etiquetasDelEje(1), <String>['1']);
+    expect(etiquetasDelEje(7), <String>['1', '2', '3', '4', '5', '6', '7']);
+    expect(etiquetasDelEje(30), <String>[
+      '1-7',
+      '8-14',
+      '15-21',
+      '22-28',
+      '29-30',
+    ]);
+    expect(etiquetasDelEje(90), hasLength(13));
+    expect(etiquetasDelEje(90).last, '85-90');
+  });
+
+  testWidgets('sin serieDiaria el gráfico informa en vez de inventar línea', (
+    tester,
+  ) async {
+    final vm = await _vmConDatos(conSerieDiaria: false);
+    await tester.pumpWidget(_app(vm));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('stats-grafico-uso-sin-datos')),
+      findsOneWidget,
+    );
+    expect(find.text('Uso del periodo'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    vm.dispose();
+  });
+
+  testWidgets('serie de ceros: línea base plana y semántica sin usos', (
+    tester,
+  ) async {
+    final vm = EstadisticasViewModel(
+      service: FakeStatsService(
+        snapshot: snapshotDePrueba(
+          conSerieDiaria: true,
+          serieDiaria: _serieCeros(30),
+        ),
+      ),
+      hoy: '2026-11-28',
+    );
+    await vm.cargar();
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(_app(vm));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('stats-grafico-uso-ceros')),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(RegExp('Sin usos en el periodo')),
+      findsWidgets,
+    );
+    expect(
+      find.byKey(const ValueKey('stats-grafico-uso-sin-datos')),
+      findsNothing,
+    );
+    handle.dispose();
+    vm.dispose();
+  });
+
+  testWidgets('el gráfico funciona con un solo punto', (tester) async {
+    final vm = EstadisticasViewModel(
+      service: FakeStatsService(
+        snapshot: snapshotDePrueba(
+          conSerieDiaria: true,
+          serieDiaria: <Map<String, dynamic>>[
+            <String, dynamic>{
+              'fecha': '2026-11-28',
+              'usos': 2,
+              'planificados': 1,
+            },
+          ],
+        ),
+      ),
+      hoy: '2026-11-28',
+    );
+    await vm.cargar();
+    await tester.pumpWidget(_app(vm));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('stats-grafico-uso-sin-datos')),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+    vm.dispose();
+  });
+
+  testWidgets('la pestaña no desborda a 320 dp en Resumen ni en Uso', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final vm = await _vmConDatos();
+    await tester.pumpWidget(_app(vm));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey('stats-subtab-uso')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
     vm.dispose();
   });
 }

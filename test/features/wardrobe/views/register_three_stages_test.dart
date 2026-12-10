@@ -72,21 +72,36 @@ Future<void> _pump(WidgetTester tester, RegisterViewModel vm) async {
 }
 
 Future<void> _elegirCategoria(WidgetTester tester, String etiqueta) async {
-  final chip = find.text(etiqueta);
-  await tester.ensureVisible(chip);
-  await tester.tap(chip);
+  // TASK-190: la categoría se escribe en el diálogo del lápiz.
+  final lapiz = find.byKey(
+    const ValueKey<String>('register-analisis-categoria'),
+  );
+  await tester.ensureVisible(lapiz);
+  await tester.pumpAndSettle();
+  await tester.tap(lapiz);
+  await tester.pumpAndSettle();
+  await tester.enterText(
+    find.byKey(const ValueKey<String>('register-analisis-categoria-campo')),
+    etiqueta,
+  );
+  await tester.tap(
+    find.byKey(const ValueKey<String>('register-analisis-categoria-aceptar')),
+  );
   await tester.pumpAndSettle();
 }
 
-/// Elige azul desde la paleta (bolitas con nombre, sin HEX) y confirma.
+/// Escribe azul en el diálogo de color y lo confirma con «Aceptar».
 Future<void> _elegirColor(WidgetTester tester) async {
-  final boton = find.byKey(const ValueKey<String>('register-color-pick'));
-  await tester.ensureVisible(boton);
-  await tester.pumpAndSettle();
-  await tester.tap(boton);
-  await tester.pumpAndSettle();
   await tester.tap(
-    find.byKey(const ValueKey<String>('register-color-palette-azul')),
+    find.byKey(const ValueKey<String>('register-analisis-color')),
+  );
+  await tester.pumpAndSettle();
+  await tester.enterText(
+    find.byKey(const ValueKey<String>('register-analisis-color-campo')),
+    'Azul',
+  );
+  await tester.tap(
+    find.byKey(const ValueKey<String>('register-analisis-color-aceptar')),
   );
   await tester.pumpAndSettle();
 }

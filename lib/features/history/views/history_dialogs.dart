@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
+import 'package:stylemate/features/history/data/history_service.dart';
 import 'package:stylemate/features/history/models/history_models.dart';
 
 /// Puerto del selector nativo. En pruebas se inyecta una función determinista;
@@ -9,6 +10,44 @@ typedef FechaPicker = Future<DateTime?> Function({
   required DateTime firstDate,
   required DateTime lastDate,
 });
+
+/// Límite real de repetición para planificar (TASK-209).
+///
+/// Solo interfaz: usa `ultimoUso` y `umbralDias` de la respuesta real de
+/// `consultarRepeticion`; no recalcula la regla. Si la consulta falla devuelve
+/// `null`: nunca se inventa un límite y el backend sigue validando.
+class LimitePlanificacion {
+  const LimitePlanificacion({
+    required this.primeraFecha,
+    required this.umbralDias,
+  });
+
+  final DateTime primeraFecha;
+  final int umbralDias;
+
+  static Future<LimitePlanificacion?> consultar(
+    HistoryService service,
+    String outfitId,
+  ) async {
+    try {
+      final info = await service.consultarRepeticion(outfitId: outfitId);
+      final ultimo = FechaCivil.desdeTexto(info.ultimoUso);
+      if (ultimo == null) {
+        return null;
+      }
+      return LimitePlanificacion(
+        primeraFecha: DateTime(
+          ultimo.year,
+          ultimo.month,
+          ultimo.day + info.umbralDias,
+        ),
+        umbralDias: info.umbralDias,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
 
 /// Abre el selector nativo con el contexto de la vista que lo pide; las
 /// pruebas inyectan [picker] y no dependen de plataforma. Sin estado global.
@@ -104,6 +143,7 @@ Future<DateTime?> _pedirFecha({
   required DateTime ultima,
   required String titulo,
   required String ayuda,
+  String? avisoLimite,
   required String etiquetaConfirmar,
   required FechaPicker? picker,
   required String claveDialogo,
@@ -114,7 +154,13 @@ Future<DateTime?> _pedirFecha({
     context: context,
     barrierDismissible: false,
     builder: (dialogContext) {
-      var seleccion = fechaInicial;
+      // La selección inicial también respeta el rango: sin esto se podría
+      // confirmar una fecha anterior al límite sin tocar el selector.
+      var seleccion = fechaInicial.isBefore(primera)
+          ? primera
+          : fechaInicial.isAfter(ultima)
+          ? ultima
+          : fechaInicial;
       return StatefulBuilder(
         builder: (contextDialog, setState) => AlertDialog(
           key: ValueKey<String>(claveDialogo),
@@ -131,6 +177,19 @@ Future<DateTime?> _pedirFecha({
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (avisoLimite != null) ...[
+                Text(
+                  avisoLimite,
+                  key: ValueKey<String>('$claveDialogo-limite'),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: StyleMateTheme.contrast,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
               Text(
                 ayuda,
                 style: const TextStyle(
@@ -214,20 +273,35 @@ Future<DateTime?> pedirFechaUso({
   claveDialogo: 'dialogo-fecha-uso',
 );
 
-/// RF-606: `firstDate: mañana`; planificar nunca cuenta como uso.
+/// RF-606: `firstDate` es la mayor entre mañana y el límite real de
+/// repetición (TASK-209); planificar nunca cuenta como uso. Sin límite conocido
+/// el selector abre normal y el backend sigue validando.
 Future<DateTime?> pedirFechaPlan({
   required BuildContext context,
   required DateTime hoy,
   DateTime? fechaInicial,
+  DateTime? primeraFecha,
+  int? umbralDias,
   FechaPicker? picker,
-}) => _pedirFecha(
-  context: context,
-  fechaInicial: fechaInicial ?? FechaCivil.siguienteDia(hoy),
-  primera: FechaCivil.siguienteDia(hoy),
-  ultima: DateTime(hoy.year + 2, hoy.month, hoy.day),
-  titulo: 'Planificar outfit',
-  ayuda: 'Planificar no cuenta como uso.',
-  etiquetaConfirmar: 'Guardar planificación',
-  picker: picker,
-  claveDialogo: 'dialogo-fecha-plan',
-);
+}) {
+  final manana = FechaCivil.siguienteDia(hoy);
+  final limite = primeraFecha != null && primeraFecha.isAfter(manana)
+      ? primeraFecha
+      : null;
+  return _pedirFecha(
+    context: context,
+    fechaInicial: fechaInicial ?? manana,
+    primera: limite ?? manana,
+    ultima: DateTime(hoy.year + 2, hoy.month, hoy.day),
+    titulo: 'Planificar outfit',
+    ayuda: 'Planificar no cuenta como uso.',
+    avisoLimite: limite == null || umbralDias == null
+        ? null
+        : 'No puedes usar este outfit hasta: '
+              '${FechaCivil.legible(FechaCivil.aTexto(limite))} '
+              '(aviso de repetición de $umbralDias días).',
+    etiquetaConfirmar: 'Guardar planificación',
+    picker: picker,
+    claveDialogo: 'dialogo-fecha-plan',
+  );
+}

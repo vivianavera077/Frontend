@@ -1,13 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Escala editorial funcional. No se añade ni descarga ninguna fuente.
+/// Escala editorial funcional.
 ///
-/// `serif` y `Roboto` son familias disponibles por sistema en Android. El
-/// escalado de Android se aplica siempre por encima; nunca se fija a 1.0.
+/// `fontDisplay` es Playfair Display (TASK-177), empaquetada en el APK desde
+/// `assets/fonts` y declarada en `pubspec.yaml`; no se descarga en tiempo de
+/// ejecución. `fontBody` sigue siendo Roboto del sistema. El escalado de
+/// Android se aplica siempre por encima; nunca se fija a 1.0.
 class StyleMateTypography {
   const StyleMateTypography._();
 
-  static const String fontDisplay = 'serif';
+  static const String fontDisplay = 'PlayfairDisplay';
   static const String fontBody = 'Roboto';
   static const List<String> fontFamilyFallback = <String>[
     'Roboto',

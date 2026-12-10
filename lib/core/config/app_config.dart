@@ -47,10 +47,11 @@ class AppConfig {
 
   /// Única fuente de la URL base de la API (TASK-076). Solo el HOST HTTPS:
   /// sin `/api/v1` y sin barra final; los servicios concatenan sus rutas.
-  /// Vacío significa «sin base propia»: en compilaciones que no son de
-  /// depuración se usa [produccionApiBaseUrl] y solo en depuración las
-  /// direcciones de desarrollo (ver [resolvedApiBaseUrl]). Nunca se configura
-  /// desde la interfaz ni desde un `.env`; no contiene claves ni tokens.
+  /// Vacío significa «sin base propia»: se usa [produccionApiBaseUrl] en
+  /// todos los modos, incluida la depuración. Un define explícito sigue
+  /// sobrescribiéndola para desarrollo local (ver [resolvedApiBaseUrl]).
+  /// Nunca se configura desde la interfaz ni desde un `.env`; no contiene
+  /// claves ni tokens.
   static const String apiBaseUrl = String.fromEnvironment(
     apiBaseUrlEnvVar,
     defaultValue: '',
@@ -59,15 +60,15 @@ class AppConfig {
   /// URL pública HTTPS del backend desplegado en Railway (TASK-078/080).
   /// Solo el HOST: sin `/api/v1` y sin barra final; los servicios concatenan
   /// sus rutas. No es un secreto: nunca contiene token, clave ni dato de
-  /// cuenta. `API_BASE_URL` por `--dart-define` la sobrescribe en pruebas.
+  /// cuenta. Es la base por defecto de todos los modos; `API_BASE_URL` por
+  /// `--dart-define` la sobrescribe para desarrollo local.
   static const String produccionApiBaseUrl =
       'https://perfect-charisma-production.up.railway.app';
 
-  /// Las direcciones de desarrollo (`10.0.2.2`/`localhost`) solo existen en
-  /// compilaciones de depuración (`kDebugMode`). Ni perfiles ni lanzamientos
-  /// las usan, aunque se active la bandera de QA [showSource]: esa bandera no
-  /// habilita servidores ni configuración desde la interfaz. Nunca se muestran
-  /// en pantallas, avisos ni registros.
+  /// Las direcciones de desarrollo (`10.0.2.2`/`localhost`) solo se usan si
+  /// se pasa `--dart-define=API_BASE_URL=...` en una compilación de depuración.
+  /// La bandera de QA [showSource] no habilita servidores ni configuración
+  /// desde la interfaz. Nunca se muestran en pantallas, avisos ni registros.
   static bool get desarrolloHabilitado => kDebugMode;
 
   /// Retorno del correo de confirmación de Supabase Auth (RF-101/103).
@@ -78,12 +79,13 @@ class AppConfig {
   );
 
   /// Emulador Android: `10.0.2.2` es el host de la máquina anfitriona.
-  /// Solo se devuelve desde [resolvedApiBaseUrl] en depuración; nunca es la
-  /// base de un lanzamiento ni aparece en la interfaz.
+  /// Referencia para desarrollo local con
+  /// `--dart-define=API_BASE_URL=http://10.0.2.2:3000`; ya no es la base por
+  /// defecto de la depuración (ver [resolvedApiBaseUrl]).
   static const String defaultApiBaseUrlAndroidEmulator = 'http://10.0.2.2:3000';
 
-  /// Web de previsualización y escritorio local. Igualmente restringido a
-  /// depuración: no se usa en perfiles ni en el APK instalado.
+  /// Web de previsualización y escritorio local. Igualmente solo como
+  /// referencia para `--dart-define`; no es la base por defecto.
   static const String defaultApiBaseUrlLocal = 'http://localhost:3000';
 
   /// Comprobación pura y reutilizable de la configuración. Permite cubrir la
@@ -98,24 +100,23 @@ class AppConfig {
   static bool get isSupabaseMissing => !isSupabaseConfigured;
 
   /// URL efectiva de la API, sin barra final:
-  ///  - `API_BASE_URL` por `--dart-define` (override de pruebas; sin `/api/v1`
-  ///    ni barra final), o
-  ///  - [produccionApiBaseUrl], la URL HTTPS pública de Railway, en cualquier
-  ///    compilación que no sea de depuración, o
-  ///  - el valor de desarrollo de la plataforma SOLO en depuración.
+  ///  - `API_BASE_URL` por `--dart-define` (override de desarrollo local o
+  ///    pruebas; sin `/api/v1` ni barra final), o
+  ///  - [produccionApiBaseUrl], la URL HTTPS pública de Railway, por defecto
+  ///    en TODOS los modos, incluida la depuración: un APK de depuración en un
+  ///    teléfono físico también alcanza el backend real.
   /// Los servicios concatenan sus rutas a esta base; aquí no se añade prefijo.
   static String get resolvedApiBaseUrl {
     final override = apiBaseUrl.trim();
     if (override.isNotEmpty) {
       return normalizeBaseUrl(override);
     }
-    if (!kDebugMode) {
-      return produccionApiBaseUrl;
-    }
-    return defaultApiBaseUrlFor(isWeb: kIsWeb, platform: defaultTargetPlatform);
+    return produccionApiBaseUrl;
   }
 
-  /// Valor por defecto documentado para cada destino.
+  /// Valor de referencia documentado para cada destino de desarrollo local.
+  /// Solo se usa si se pasa explícitamente por `--dart-define`; no es un
+  /// valor por defecto de [resolvedApiBaseUrl].
   static String defaultApiBaseUrlFor({
     required bool isWeb,
     required TargetPlatform platform,

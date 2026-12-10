@@ -43,6 +43,7 @@ void main() {
         find.byType(NavigationDestination),
       );
       expect(destinos.map((destino) => destino.label).toList(), <String>[
+        'Inicio',
         'Armario',
         'Historial',
         'Perfil',
@@ -108,6 +109,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('historial-estadisticas')));
+      await tester.pumpAndSettle();
+      // TASK-185: el detalle por prenda vive en el segmento «Uso».
+      await tester.tap(find.byKey(const ValueKey('stats-subtab-uso')));
       await tester.pumpAndSettle();
 
       expect(find.text('Blusa azul'), findsWidgets);

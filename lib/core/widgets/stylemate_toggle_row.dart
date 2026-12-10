@@ -58,7 +58,6 @@ class StyleMateToggleRow extends StatelessWidget {
             value: valor,
             onChanged: enabled ? onChanged : null,
             activeThumbColor: StyleMateTheme.primary,
-            activeColor: StyleMateTheme.secondary,
           ),
         ),
       ),

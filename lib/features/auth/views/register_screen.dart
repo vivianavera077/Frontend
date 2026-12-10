@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:stylemate/core/config/supabase_bootstrap.dart';
 import 'package:stylemate/core/theme/stylemate_colors.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
+import 'package:stylemate/core/theme/stylemate_typography.dart';
 import 'package:stylemate/core/widgets/stylemate_screen.dart';
 import 'package:stylemate/data/repositories/auth_repository.dart';
 import 'package:stylemate/features/auth/view_models/register_view_model.dart';
@@ -14,10 +15,13 @@ import 'package:stylemate/features/auth/widgets/auth_success_panel.dart';
 import 'package:stylemate/features/auth/widgets/auth_text_field.dart';
 import 'package:stylemate/features/auth/widgets/stylemate_logo.dart';
 
+/// Marrón Old Money del botón principal; solo presentación local.
+const Color _oldMoneyBrown = Color(0xFF3E2723);
+
 /// P02 — Registro de cuenta (RF-101 + RF-102).
 ///
-/// Pantalla hermana de `LoginScreen` (TASK-100): mismo lienzo artístico,
-/// filigrana, línea de moda, tokens y ritmo. `RegisterViewModel`,
+/// Rediseño Old Money (TASK-181): fondo crema, marco dorado, monograma con
+/// wordmark, tarjeta crema con borde dorado y botón marrón. `RegisterViewModel`,
 /// `AuthRepository`, `AuthValidators`, `RegisterStatus`, `_subtitle`,
 /// `_openLogin`, la confirmación y los estados reales no cambian.
 class RegisterScreen extends StatefulWidget {
@@ -105,21 +109,27 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final reduceMotion = MediaQuery.of(context).disableAnimations;
 
     return Scaffold(
-      // TASK-147: mismo fondo editorial claro que el inicio de sesión. Sin
-      // este Scaffold, el lienzo (translúcido) dejaba ver el negro de la
-      // ventana detrás de la pantalla de registro.
-      backgroundColor: StyleMateColors.surfaceEditorial,
+      // Fondo crema Old Money; el lienzo interior es transparente.
+      backgroundColor: StyleMateColors.oldMoneyBackground,
       resizeToAvoidBottomInset: true,
       body: Stack(
         fit: StackFit.expand,
         children: <Widget>[
+          // Marco fino dorado alrededor de la página.
           Positioned.fill(
-            child: ExcludeSemantics(
-              child: IgnorePointer(
-                child: CustomPaint(
-                  painter: const _RegisterBackdropPainter(),
-                  isComplex: false,
-                  willChange: false,
+            child: IgnorePointer(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: StyleMateColors.oldMoneyGold.withValues(
+                        alpha: 0.55,
+                      ),
+                      width: 1,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -137,21 +147,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   fit: StackFit.expand,
                   children: <Widget>[
                     if (showOrnaments)
-                      Positioned.fill(
-                        child: ExcludeSemantics(
-                          child: IgnorePointer(
-                            child: CustomPaint(
-                              painter: const _RegisterFashionLineArtPainter(),
-                              isComplex: false,
-                              willChange: false,
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (showOrnaments)
                       Positioned(
-                        right: 12,
-                        bottom: 18,
+                        right: 20,
+                        bottom: 24,
                         child: ExcludeSemantics(
                           child: Opacity(
                             opacity: 0.06,
@@ -174,7 +172,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         maxWidth: 412,
                         padding: EdgeInsets.fromLTRB(
                           horizontal,
-                          compact ? 24 : 32,
+                          compact ? 20 : 26,
                           horizontal,
                           32,
                         ),
@@ -187,37 +185,40 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: <Widget>[
-                                  const SizedBox(height: 8),
-                                  const StyleMateLogo(width: 124),
-                                  const SizedBox(height: 16),
+                                  const SizedBox(height: 4),
+                                  const Center(child: StyleMateLogo(width: 96)),
+                                  const SizedBox(height: 10),
+                                  const _StyleMateWordmark(),
+                                  const SizedBox(height: 20),
                                   Text(
-                                    'Crea tu estilo',
+                                    'CREA TU ESTILO',
                                     textAlign: TextAlign.center,
                                     style: Theme.of(context)
                                         .textTheme
                                         .labelMedium
                                         ?.copyWith(
-                                          color: StyleMateTheme.primary,
+                                          color: StyleMateColors.oldMoneyGold,
                                           fontWeight: FontWeight.w600,
-                                          letterSpacing: 0.6,
+                                          letterSpacing: 2.4,
                                           height: 1.4,
                                         ),
                                   ),
                                   const SizedBox(height: 8),
-                                  Text(
+                                  const Text(
                                     'Crear cuenta',
                                     textAlign: TextAlign.center,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleLarge
-                                        ?.copyWith(
-                                          color: StyleMateTheme.contrast,
-                                          fontWeight: FontWeight.w600,
-                                          height: 1.3,
-                                          letterSpacing: 0.2,
-                                        ),
+                                    style: TextStyle(
+                                      fontFamily:
+                                          StyleMateTypography.fontDisplay,
+                                      fontFamilyFallback: StyleMateTypography
+                                          .fontFamilyFallback,
+                                      fontSize: 32,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.15,
+                                      color: StyleMateColors.oldMoneyText,
+                                    ),
                                   ),
-                                  const SizedBox(height: 10),
+                                  const SizedBox(height: 8),
                                   Text(
                                     _subtitle,
                                     textAlign: TextAlign.center,
@@ -225,7 +226,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                         .textTheme
                                         .bodyMedium
                                         ?.copyWith(
-                                          color: StyleMateTheme.muted,
+                                          color: StyleMateColors.oldMoneyMuted,
                                           height: 1.45,
                                         ),
                                   ),
@@ -234,7 +235,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                     const SizedBox(height: 16),
                                     const AuthConfigBanner(),
                                   ],
-                                  const SizedBox(height: 28),
+                                  const SizedBox(height: 22),
                                   _buildContent(),
                                   const SizedBox(height: 24),
                                 ],
@@ -268,38 +269,44 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  /// Mismo estilo local de campos que el login aprobado; no se tocan los
-  /// componentes compartidos de `core/` ni el `ThemeData` global.
+  /// Estilo local de campos Old Money: borde dorado suave, texto #2C2C2C y
+  /// estados de error en rojo. No se tocan los componentes compartidos de
+  /// `core/` ni el `ThemeData` global.
   ThemeData _registerTheme(ThemeData base) {
     final edge = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(StyleMateTheme.radiusL14),
+      borderRadius: BorderRadius.circular(12),
       borderSide: BorderSide(
-        color: StyleMateTheme.cardBorder,
-        width: StyleMateTheme.borderWidth,
+        color: StyleMateColors.oldMoneyGold.withValues(alpha: 0.55),
+        width: 1,
       ),
     );
     return base.copyWith(
+      textTheme: base.textTheme.copyWith(
+        bodyLarge: base.textTheme.bodyLarge?.copyWith(
+          color: StyleMateColors.oldMoneyText,
+        ),
+        bodyMedium: base.textTheme.bodyMedium?.copyWith(
+          color: StyleMateColors.oldMoneyText,
+        ),
+      ),
       inputDecorationTheme: base.inputDecorationTheme.copyWith(
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
           vertical: 12,
         ),
         hintStyle: base.textTheme.bodyMedium?.copyWith(
-          color: StyleMateColors.textTertiary,
+          color: StyleMateColors.oldMoneyMuted,
         ),
         errorStyle: base.textTheme.bodySmall?.copyWith(
           color: StyleMateTheme.error,
           fontWeight: FontWeight.w500,
         ),
-        prefixIconColor: StyleMateTheme.primary.withValues(alpha: 0.72),
-        suffixIconColor: StyleMateTheme.primary,
+        prefixIconColor: StyleMateColors.oldMoneyGold,
+        suffixIconColor: _oldMoneyBrown,
         border: edge,
         enabledBorder: edge,
         focusedBorder: edge.copyWith(
-          borderSide: BorderSide(
-            color: StyleMateTheme.contrast,
-            width: StyleMateTheme.focusWidth,
-          ),
+          borderSide: const BorderSide(color: _oldMoneyBrown, width: 1.6),
         ),
         errorBorder: edge.copyWith(
           borderSide: BorderSide(
@@ -339,137 +346,166 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        if (showError) ...<Widget>[
-          AuthAlerta(
-            message:
-                _viewModel.errorMessage ??
-                'No se pudo completar el registro. Inténtalo de nuevo.',
-          ),
-          const SizedBox(height: 16),
-        ],
-        StyleMateTextField(
-          controller: _viewModel.nameController,
-          label: 'Nombre',
-          hintText: 'Tu nombre',
-          errorText: loading ? null : fieldErrors['name'],
-          icon: Icons.person_outline,
-          optional: true,
-          helpText:
-              'Lo usamos para personalizar recomendaciones. '
-              'Puedes omitirlo.',
-          enabled: !loading,
-          textInputAction: TextInputAction.next,
-          autofillHints: const <String>[AutofillHints.name],
-          onChanged: (_) => _onFieldChanged(),
-        ),
-        const SizedBox(height: 14),
-        StyleMateTextField(
-          controller: _viewModel.emailController,
-          label: 'Correo electrónico',
-          hintText: 'tu@correo.com',
-          errorText: loading ? null : fieldErrors['email'],
-          icon: Icons.mail_outline,
-          keyboardType: TextInputType.emailAddress,
-          helpText: 'Lo usamos para enviarte el correo de verificación.',
-          enabled: !loading,
-          textInputAction: TextInputAction.next,
-          autofillHints: const <String>[AutofillHints.email],
-          onChanged: (_) => _onFieldChanged(),
-        ),
-        const SizedBox(height: 14),
-        StyleMateTextField(
-          controller: _viewModel.passwordController,
-          label: 'Contraseña',
-          hintText: 'Mínimo 8 caracteres',
-          errorText: loading ? null : fieldErrors['password'],
-          icon: Icons.lock_outline,
-          helpText: 'Mínimo 8 caracteres. No la compartas con nadie.',
-          obscureText: _viewModel.isObscurePassword,
-          enabled: !loading,
-          textInputAction: TextInputAction.next,
-          autofillHints: const <String>[AutofillHints.newPassword],
-          onChanged: (_) => _onFieldChanged(),
-          suffixIcon: SizedBox(
-            width: 48,
-            height: 48,
-            child: IconButton(
-              icon: Icon(
-                _viewModel.isObscurePassword
-                    ? Icons.visibility
-                    : Icons.visibility_off,
-                color: StyleMateTheme.primary,
-              ),
-              onPressed: loading ? null : _togglePasswordVisibility,
-              tooltip: _viewModel.isObscurePassword
-                  ? 'Mostrar contraseña'
-                  : 'Ocultar contraseña',
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        Container(
+          padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+          decoration: BoxDecoration(
+            color: StyleMateColors.oldMoneyCream,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: StyleMateColors.oldMoneyGold.withValues(alpha: 0.7),
+              width: 1,
             ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        StyleMateTextField(
-          controller: _viewModel.confirmPasswordController,
-          label: 'Confirmar contraseña',
-          hintText: 'Repite la contraseña',
-          errorText: loading ? null : fieldErrors['confirmPassword'],
-          icon: Icons.lock_outline,
-          helpText: 'Repite la contraseña para confirmarla.',
-          obscureText: _viewModel.isObscureConfirmPassword,
-          enabled: !loading,
-          textInputAction: TextInputAction.done,
-          autofillHints: const <String>[AutofillHints.newPassword],
-          onChanged: (_) => _onFieldChanged(),
-          onFieldSubmitted: (_) => _submit(),
-          suffixIcon: SizedBox(
-            width: 48,
-            height: 48,
-            child: IconButton(
-              icon: Icon(
-                _viewModel.isObscureConfirmPassword
-                    ? Icons.visibility
-                    : Icons.visibility_off,
-                color: StyleMateTheme.primary,
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: StyleMateColors.oldMoneyText.withValues(alpha: 0.04),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
               ),
-              onPressed: loading ? null : _toggleConfirmPasswordVisibility,
-              tooltip: _viewModel.isObscureConfirmPassword
-                  ? 'Mostrar confirmación'
-                  : 'Ocultar confirmación',
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (showError) ...<Widget>[
+                AuthAlerta(
+                  message:
+                      _viewModel.errorMessage ??
+                      'No se pudo completar el registro. Inténtalo de nuevo.',
+                ),
+                const SizedBox(height: 16),
+              ],
+              StyleMateTextField(
+                controller: _viewModel.nameController,
+                label: 'Nombre',
+                hintText: 'Tu nombre',
+                errorText: loading ? null : fieldErrors['name'],
+                icon: Icons.person_outline,
+                optional: true,
+                helpText:
+                    'Lo usamos para personalizar recomendaciones. '
+                    'Puedes omitirlo.',
+                enabled: !loading,
+                textInputAction: TextInputAction.next,
+                autofillHints: const <String>[AutofillHints.name],
+                onChanged: (_) => _onFieldChanged(),
+              ),
+              const SizedBox(height: 14),
+              StyleMateTextField(
+                controller: _viewModel.emailController,
+                label: 'Correo electrónico',
+                hintText: 'tu@correo.com',
+                errorText: loading ? null : fieldErrors['email'],
+                icon: Icons.mail_outline,
+                keyboardType: TextInputType.emailAddress,
+                helpText: 'Lo usamos para enviarte el correo de verificación.',
+                enabled: !loading,
+                textInputAction: TextInputAction.next,
+                autofillHints: const <String>[AutofillHints.email],
+                onChanged: (_) => _onFieldChanged(),
+              ),
+              const SizedBox(height: 14),
+              StyleMateTextField(
+                controller: _viewModel.passwordController,
+                label: 'Contraseña',
+                hintText: 'Mínimo 8 caracteres',
+                errorText: loading ? null : fieldErrors['password'],
+                icon: Icons.lock_outline,
+                helpText: 'Mínimo 8 caracteres. No la compartas con nadie.',
+                obscureText: _viewModel.isObscurePassword,
+                enabled: !loading,
+                textInputAction: TextInputAction.next,
+                autofillHints: const <String>[AutofillHints.newPassword],
+                onChanged: (_) => _onFieldChanged(),
+                suffixIcon: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: IconButton(
+                    icon: Icon(
+                      _viewModel.isObscurePassword
+                          ? Icons.visibility
+                          : Icons.visibility_off,
+                      color: _oldMoneyBrown,
+                    ),
+                    onPressed: loading ? null : _togglePasswordVisibility,
+                    tooltip: _viewModel.isObscurePassword
+                        ? 'Mostrar contraseña'
+                        : 'Ocultar contraseña',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              StyleMateTextField(
+                controller: _viewModel.confirmPasswordController,
+                label: 'Confirmar contraseña',
+                hintText: 'Repite la contraseña',
+                errorText: loading ? null : fieldErrors['confirmPassword'],
+                icon: Icons.lock_outline,
+                helpText: 'Repite la contraseña para confirmarla.',
+                obscureText: _viewModel.isObscureConfirmPassword,
+                enabled: !loading,
+                textInputAction: TextInputAction.done,
+                autofillHints: const <String>[AutofillHints.newPassword],
+                onChanged: (_) => _onFieldChanged(),
+                onFieldSubmitted: (_) => _submit(),
+                suffixIcon: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: IconButton(
+                    icon: Icon(
+                      _viewModel.isObscureConfirmPassword
+                          ? Icons.visibility
+                          : Icons.visibility_off,
+                      color: _oldMoneyBrown,
+                    ),
+                    onPressed: loading
+                        ? null
+                        : _toggleConfirmPasswordVisibility,
+                    tooltip: _viewModel.isObscureConfirmPassword
+                        ? 'Mostrar confirmación'
+                        : 'Ocultar confirmación',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              AuthCard(
+                error: (fieldErrors['terms'] ?? '').isNotEmpty,
+                child: _buildConsent(enabled: !loading),
+              ),
+              const SizedBox(height: 16),
+              StyleMateButton(
+                label: label,
+                loadingLabel: label,
+                semanticLabel: loading ? 'Cargando' : label,
+                onPressed: _viewModel.isFormValid && !loading ? _submit : null,
+                enabled: _viewModel.isFormValid && !loading,
+                isLoading: loading,
+                expand: true,
+                backgroundColor: _oldMoneyBrown,
+                foregroundColor: Colors.white,
+              ),
+              if (loading) ...<Widget>[
+                const SizedBox(height: 8),
+                Semantics(
+                  container: true,
+                  liveRegion: true,
+                  label: 'Cargando',
+                  child: const SizedBox.shrink(),
+                ),
+              ],
+            ],
           ),
         ),
-        const SizedBox(height: 12),
-        // Superficie pequeña y puntual para el consentimiento legal; el
-        // formulario vive directamente sobre el lienzo, sin tarjeta gigante.
-        AuthCard(
-          error: (fieldErrors['terms'] ?? '').isNotEmpty,
-          child: _buildConsent(enabled: !loading),
-        ),
-        const SizedBox(height: 16),
-        StyleMateButton(
-          label: label,
-          loadingLabel: label,
-          semanticLabel: loading ? 'Cargando' : label,
-          onPressed: _viewModel.isFormValid && !loading ? _submit : null,
-          enabled: _viewModel.isFormValid && !loading,
-          isLoading: loading,
-          expand: true,
-          backgroundColor: StyleMateColors.smDeepPurple,
-          foregroundColor: StyleMateColors.smWhite,
-        ),
-        if (loading) ...<Widget>[
-          const SizedBox(height: 8),
-          Semantics(
-            container: true,
-            liveRegion: true,
-            label: 'Cargando',
-            child: const SizedBox.shrink(),
-          ),
-        ],
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         _buildLinkToLogin(loading: loading),
       ],
     );
@@ -489,7 +525,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           label: 'Acepto los Términos de Uso y la Política de Privacidad.',
           child: InkWell(
             onTap: enabled ? _toggleTerms : null,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(6),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
               child: Padding(
@@ -502,15 +538,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       height: 24,
                       decoration: BoxDecoration(
                         color: accepted
-                            ? StyleMateTheme.primary
-                            : StyleMateTheme.complementary,
-                        borderRadius: BorderRadius.circular(7),
+                            ? StyleMateColors.oldMoneyGold
+                            : StyleMateColors.oldMoneyCream,
+                        borderRadius: BorderRadius.circular(4),
                         border: Border.all(
                           color: hasError
-                              ? StyleMateTheme.primary
-                              : (accepted
-                                    ? StyleMateTheme.primary
-                                    : StyleMateTheme.line),
+                              ? StyleMateTheme.error
+                              : StyleMateColors.oldMoneyGold,
                           width: 1.5,
                         ),
                       ),
@@ -518,7 +552,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           ? const Icon(
                               Icons.check,
                               size: 16,
-                              color: StyleMateTheme.complementary,
+                              color: StyleMateColors.oldMoneyCream,
                             )
                           : null,
                     ),
@@ -529,7 +563,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w500,
-                          color: StyleMateTheme.contrast,
+                          color: StyleMateColors.oldMoneyText,
                           height: 1.45,
                         ),
                       ),
@@ -547,7 +581,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w500,
-              color: hasError ? StyleMateTheme.contrast : StyleMateTheme.muted,
+              color: hasError
+                  ? StyleMateTheme.error
+                  : StyleMateColors.oldMoneyMuted,
             ),
           ),
         ),
@@ -561,13 +597,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
       child: TextButton(
         onPressed: loading ? null : _openLogin,
         style: TextButton.styleFrom(
-          foregroundColor: StyleMateTheme.primary,
+          foregroundColor: _oldMoneyBrown,
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          textStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: StyleMateTheme.primary,
-            fontWeight: FontWeight.w500,
-          ),
+          textStyle: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: _oldMoneyBrown, fontWeight: FontWeight.w600),
         ),
         child: const Text(
           '¿Ya tienes cuenta? Inicia sesión',
@@ -616,8 +650,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
             semanticLabel: 'Iniciar sesión',
             onPressed: toLogin,
             expand: true,
-            backgroundColor: StyleMateColors.smDeepPurple,
-            foregroundColor: StyleMateColors.smWhite,
+            backgroundColor: _oldMoneyBrown,
+            foregroundColor: Colors.white,
           ),
         ],
       ),
@@ -625,218 +659,36 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 }
 
-/// Lienzo idéntico al del login aprobado: transición orgánica
-/// rosa/lavanda/blanco cálido, curvas suaves y una mancha difusa.
-class _RegisterBackdropPainter extends CustomPainter {
-  const _RegisterBackdropPainter();
+/// Wordmark «StyleMate» en serif: «Style» oscuro y «Mate» dorado.
+class _StyleMateWordmark extends StatelessWidget {
+  const _StyleMateWordmark();
 
   @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) {
-      return;
-    }
-    final width = size.width;
-    final height = size.height;
-    final Rect rect = Offset.zero & size;
-
-    final wash = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: <Color>[
-          StyleMateColors.smLavender.withValues(alpha: 0.60),
-          StyleMateColors.surfaceEditorial.withValues(alpha: 0.0),
-          StyleMateColors.smPink.withValues(alpha: 0.13),
-        ],
-        stops: const <double>[0, 0.52, 1],
-      ).createShader(rect);
-    canvas.drawRect(rect, wash);
-
-    final glow = Paint()
-      ..shader = RadialGradient(
-        center: const Alignment(-0.85, -0.75),
-        radius: 0.9,
-        colors: <Color>[
-          StyleMateColors.smPink.withValues(alpha: 0.15),
-          StyleMateColors.smPink.withValues(alpha: 0.0),
-        ],
-      ).createShader(rect);
-    canvas.drawRect(rect, glow);
-
-    final soft = Paint()
-      ..color = StyleMateColors.smPrimary.withValues(alpha: 0.045)
-      ..style = PaintingStyle.fill
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 26);
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(width * 0.86, height * 0.86),
-        width: width * 0.7,
-        height: height * 0.22,
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: Text.rich(
+        const TextSpan(
+          children: <InlineSpan>[
+            TextSpan(
+              text: 'Style',
+              style: TextStyle(color: StyleMateColors.oldMoneyText),
+            ),
+            TextSpan(
+              text: 'Mate',
+              style: TextStyle(color: StyleMateColors.oldMoneyGold),
+            ),
+          ],
+        ),
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontFamily: StyleMateTypography.fontDisplay,
+          fontFamilyFallback: StyleMateTypography.fontFamilyFallback,
+          fontSize: 26,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.6,
+          height: 1.15,
+        ),
       ),
-      soft,
-    );
-
-    final curve = Paint()
-      ..color = StyleMateColors.smPrimary.withValues(alpha: 0.09)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.1
-      ..strokeCap = StrokeCap.round
-      ..isAntiAlias = true;
-
-    canvas.drawPath(
-      Path()
-        ..moveTo(-width * 0.05, height * 0.24)
-        ..cubicTo(
-          width * 0.24,
-          height * 0.05,
-          width * 0.52,
-          height * 0.34,
-          width * 1.05,
-          height * 0.12,
-        ),
-      curve,
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(-width * 0.08, height * 0.86)
-        ..cubicTo(
-          width * 0.30,
-          height * 0.72,
-          width * 0.58,
-          height * 0.98,
-          width * 1.08,
-          height * 0.78,
-        ),
-      curve,
-    );
-
-    final corner = Paint()
-      ..color = StyleMateColors.smLavender.withValues(alpha: 0.2)
-      ..style = PaintingStyle.fill
-      ..isAntiAlias = true;
-    canvas.drawPath(
-      Path()
-        ..moveTo(0, height)
-        ..lineTo(0, height * 0.90)
-        ..quadraticBezierTo(width * 0.30, height * 0.86, width * 0.44, height)
-        ..close(),
-      corner,
     );
   }
-
-  @override
-  bool shouldRepaint(covariant _RegisterBackdropPainter oldDelegate) => false;
-}
-
-/// Misma línea de moda del login aprobado: percha, bolso, aretes y cinta.
-class _RegisterFashionLineArtPainter extends CustomPainter {
-  const _RegisterFashionLineArtPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) {
-      return;
-    }
-    final width = size.width;
-    final height = size.height;
-
-    final ink = Paint()
-      ..color = StyleMateColors.smDeepPurple.withValues(alpha: 0.16)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.3
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..isAntiAlias = true;
-    final faint = Paint()
-      ..color = StyleMateColors.smPrimary.withValues(alpha: 0.12)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..strokeCap = StrokeCap.round
-      ..isAntiAlias = true;
-    final dot = Paint()
-      ..color = StyleMateColors.smPink.withValues(alpha: 0.24)
-      ..style = PaintingStyle.fill
-      ..isAntiAlias = true;
-
-    canvas.drawPath(
-      Path()
-        ..moveTo(width * 0.78, height * 0.08)
-        ..cubicTo(
-          width * 0.80,
-          height * 0.045,
-          width * 0.84,
-          height * 0.045,
-          width * 0.86,
-          height * 0.08,
-        )
-        ..moveTo(width * 0.82, height * 0.075)
-        ..lineTo(width * 0.70, height * 0.15)
-        ..lineTo(width * 0.94, height * 0.15)
-        ..close(),
-      ink,
-    );
-
-    canvas.drawPath(
-      Path()
-        ..moveTo(width * 0.10, height * 0.84)
-        ..lineTo(width * 0.24, height * 0.84)
-        ..quadraticBezierTo(
-          width * 0.25,
-          height * 0.90,
-          width * 0.22,
-          height * 0.90,
-        )
-        ..lineTo(width * 0.12, height * 0.90)
-        ..quadraticBezierTo(
-          width * 0.09,
-          height * 0.90,
-          width * 0.10,
-          height * 0.84,
-        )
-        ..moveTo(width * 0.135, height * 0.84)
-        ..quadraticBezierTo(
-          width * 0.14,
-          height * 0.78,
-          width * 0.17,
-          height * 0.78,
-        )
-        ..quadraticBezierTo(
-          width * 0.20,
-          height * 0.78,
-          width * 0.205,
-          height * 0.84,
-        ),
-      ink,
-    );
-
-    canvas.drawCircle(Offset(width * 0.90, height * 0.30), 3.5, dot);
-    canvas.drawCircle(Offset(width * 0.93, height * 0.34), 2, dot);
-    canvas.drawLine(
-      Offset(width * 0.06, height * 0.36),
-      Offset(width * 0.14, height * 0.36),
-      faint,
-    );
-    canvas.drawLine(
-      Offset(width * 0.06, height * 0.39),
-      Offset(width * 0.11, height * 0.39),
-      faint,
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(width * 0.62, height * 0.62)
-        ..cubicTo(
-          width * 0.74,
-          height * 0.56,
-          width * 0.80,
-          height * 0.68,
-          width * 0.96,
-          height * 0.60,
-        ),
-      faint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _RegisterFashionLineArtPainter oldDelegate) =>
-      false;
 }

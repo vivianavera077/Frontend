@@ -304,6 +304,15 @@ void main() {
     await tester.pumpWidget(_appShell(armario: _armario()));
     expect(find.byType(AssistantBubble), findsOneWidget);
     expect(find.bySemanticsLabel('Asistente de estilo'), findsOneWidget);
+    // TASK-197: la burbuja usa la estrella Old Money, no el robot.
+    expect(
+      find.descendant(
+        of: find.byType(AssistantBubble),
+        matching: find.byIcon(Icons.auto_awesome),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.smart_toy_outlined), findsNothing);
     semantica.dispose();
   });
 
@@ -333,6 +342,9 @@ void main() {
     );
     final chip = find.byKey(const ValueKey<String>('asistente-accion-outfit'));
     expect(tester.getRect(chip).height, greaterThanOrEqualTo(48));
+    // TASK-197: el avatar de la hoja también usa la estrella, no el robot.
+    expect(find.byIcon(Icons.smart_toy_outlined), findsNothing);
+    expect(find.byIcon(Icons.auto_awesome), findsWidgets);
     final semantica = tester.ensureSemantics();
     expect(find.bySemanticsLabel('Generar outfit'), findsWidgets);
     semantica.dispose();
@@ -664,45 +676,35 @@ void main() {
       final cartera = tester.getRect(
         find.byKey(const ValueKey<String>('asistente-flatlay-cartera-0')),
       );
-      expect(superior.width, greaterThan(cartera.width));
+      // Cuadrícula uniforme: todas las celdas tienen el mismo tamaño.
+      expect(superior.size, cartera.size);
       expect(superior.top, lessThan(inferior.top));
-      // Las tres acciones de icono comparten exactamente tamaño.
-      final gusta = tester.getSize(
-        find.byKey(const ValueKey<String>('asistente-me-gusta')),
-      );
-      final otra = tester.getSize(
-        find.byKey(const ValueKey<String>('asistente-otra-opcion')),
-      );
+      // TASK-165: solo quedan «Otra propuesta» y «Guardar outfit», con el
+      // mismo tamaño; las acciones retiradas ya no existen.
       final propuesta = tester.getSize(
         find.byKey(const ValueKey<String>('asistente-otra-propuesta')),
-      );
-      expect(gusta, otra);
-      expect(otra, propuesta);
-      // Y los dos botones inferiores también comparten tamaño.
-      final cambiar = tester.getSize(
-        find.byKey(const ValueKey<String>('asistente-cambiar-prenda')),
       );
       final guardar = tester.getSize(
         find.byKey(const ValueKey<String>('asistente-guardar')),
       );
-      expect(cambiar, guardar);
-      expect(
-        find.byKey(const ValueKey<String>('asistente-otra-opcion')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey<String>('asistente-cambiar-prenda')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey<String>('asistente-guardar')),
-        findsOneWidget,
-      );
+      expect(propuesta, guardar);
+      for (final clave in <String>[
+        'asistente-me-gusta',
+        'asistente-otra-opcion',
+        'asistente-cambiar-prenda',
+        'asistente-combinar-conservando',
+      ]) {
+        expect(
+          find.byKey(ValueKey<String>(clave)),
+          findsNothing,
+          reason: clave,
+        );
+      }
     },
   );
 
   testWidgets(
-    'cambiar prenda elige pieza y reemplazo real, sin tocar las demás',
+    'sin «Cambiar prenda»: «Otra propuesta» regenera la combinación',
     (tester) async {
       final armario = await _armarioConPrendas();
       await _abrirChatDirecto(tester, armario: armario);
@@ -723,54 +725,31 @@ void main() {
       await _toca(tester, 'asistente-chaqueta-auto');
       await _toca(tester, 'asistente-generar');
 
-      final antes = tester
-          .widget<AssistantOutfitResultScreen>(
-            find.byType(AssistantOutfitResultScreen),
-          )
-          .contexto;
       final antesFlat = tester
           .widget<AssistantFlatLay>(find.byType(AssistantFlatLay))
           .piezas;
+      final antesFirma = antesFlat
+          .map((pieza) => '${pieza.rol.name}:${pieza.fotoUrl}')
+          .join('|');
 
-      await _toca(tester, 'asistente-cambiar-prenda');
+      // TASK-165: «Cambiar prenda» ya no existe; «Otra propuesta» es la única
+      // forma de regenerar y debe producir una combinación distinta.
       expect(
-        find.byKey(const ValueKey<String>('cambiar-pieza-superior-0')),
-        findsOneWidget,
+        find.byKey(const ValueKey<String>('asistente-cambiar-prenda')),
+        findsNothing,
       );
-      await _toca(tester, 'cambiar-pieza-superior-0');
-      final alternativas = find.byWidgetPredicate(
-        (widget) =>
-            widget.key is ValueKey<String> &&
-            (widget.key as ValueKey<String>).value.toString().startsWith(
-              'cambiar-alternativa-',
-            ),
-      );
-      expect(alternativas, findsWidgets);
-      await tester.tap(alternativas.first);
-      await tester.pumpAndSettle();
-
-      expect(find.textContaining('Prenda cambiada'), findsOneWidget);
-      final despues = tester
-          .widget<AssistantOutfitResultScreen>(
-            find.byType(AssistantOutfitResultScreen),
-          )
-          .contexto;
-      expect(despues.uid, antes.uid);
-      expect(despues.ocasion, antes.ocasion);
-      final despuesFlat = tester
+      await _toca(tester, 'asistente-otra-propuesta');
+      expect(find.text('Regenerar outfit'), findsOneWidget);
+      final despuesFirma = tester
           .widget<AssistantFlatLay>(find.byType(AssistantFlatLay))
-          .piezas;
-      expect(despuesFlat.length, antesFlat.length);
-      expect(
-        despuesFlat.firstWhere((pieza) => pieza.rol.name == 'superior').fotoUrl,
-        isNot(
-          antesFlat.firstWhere((pieza) => pieza.rol.name == 'superior').fotoUrl,
-        ),
-      );
+          .piezas
+          .map((pieza) => '${pieza.rol.name}:${pieza.fotoUrl}')
+          .join('|');
+      expect(despuesFirma, isNot(antesFirma));
     },
   );
 
-  testWidgets('la flecha de una pieza abre sus reemplazos directamente', (
+  testWidgets('la propuesta no ofrece flechas de cambio por pieza', (
     tester,
   ) async {
     final armario = await _armarioConPrendas();
@@ -792,30 +771,18 @@ void main() {
     await _toca(tester, 'asistente-chaqueta-auto');
     await _toca(tester, 'asistente-generar');
 
-    final antes = tester
-        .widget<AssistantFlatLay>(find.byType(AssistantFlatLay))
-        .piezas;
-    // «Cambiar prenda» abre la lista de piezas y luego sus alternativas.
-    await _toca(tester, 'asistente-cambiar-prenda');
-    await _toca(tester, 'cambiar-pieza-superior-0');
-    final alternativas = find.byWidgetPredicate(
-      (widget) =>
-          widget.key is ValueKey<String> &&
-          (widget.key as ValueKey<String>).value.toString().startsWith(
-            'cambiar-alternativa-',
-          ),
-    );
-    expect(alternativas, findsWidgets);
-    await tester.tap(alternativas.first);
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining('Prenda cambiada'), findsOneWidget);
-    final despues = tester
-        .widget<AssistantFlatLay>(find.byType(AssistantFlatLay))
-        .piezas;
+    // TASK-165: sin cambio de pieza en la pantalla.
     expect(
-      despues.firstWhere((pieza) => pieza.rol.name == 'superior').fotoUrl,
-      isNot(antes.firstWhere((pieza) => pieza.rol.name == 'superior').fotoUrl),
+      find.byKey(const ValueKey<String>('asistente-cambiar-prenda')),
+      findsNothing,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget.key is ValueKey<String> &&
+            (widget.key as ValueKey<String>).value.startsWith('cambiar-pieza-'),
+      ),
+      findsNothing,
     );
   });
 
@@ -879,13 +846,21 @@ void main() {
         home: AssistantOutfitResultScreen(contexto: contexto),
       ),
     );
-    await _toca(tester, 'asistente-cambiar-prenda');
-    await _toca(tester, 'cambiar-pieza-superior-0');
+    await tester.pumpAndSettle();
+
+    // TASK-165: sin «Cambiar prenda» no hay forma de sustituir el ancla.
     expect(
-      find.byKey(const ValueKey<String>('asistente-aviso-cambio')),
-      findsOneWidget,
+      find.byKey(const ValueKey<String>('asistente-cambiar-prenda')),
+      findsNothing,
     );
-    expect(find.textContaining('no se puede cambiar'), findsOneWidget);
+    String? fotoSuperior() => tester
+        .widget<AssistantFlatLay>(find.byType(AssistantFlatLay))
+        .piezas
+        .firstWhere((pieza) => pieza.rol == RolPrenda.superior)
+        .fotoUrl;
+    final antes = fotoSuperior();
+    await _toca(tester, 'asistente-otra-propuesta');
+    expect(fotoSuperior(), antes, reason: 'el ancla se respeta al regenerar');
   });
 
   testWidgets('guardar vuelve al chat, conserva mensajes y ofrece cierre', (
@@ -1030,9 +1005,7 @@ void main() {
     expect(resultado.contexto.anclaId, 'sup-1');
   });
 
-  testWidgets('el dislike se marca como el corazón sin cambiar de propuesta', (
-    tester,
-  ) async {
+  testWidgets('no muestra corazón ni dislike en la propuesta', (tester) async {
     final armario = await _armarioConPrendas();
     final contexto = OutfitContext(
       uid: _uid,
@@ -1052,24 +1025,13 @@ void main() {
       find.byKey(const ValueKey<String>('asistente-propuesta-0')),
       findsOneWidget,
     );
-    expect(find.byIcon(Icons.thumb_down_alt_outlined), findsOneWidget);
-
-    await _toca(tester, 'asistente-otra-opcion');
-
-    // TASK-145: se marca visualmente igual que el corazón, pero la propuesta
-    // visible no cambia; para cambiarla se usa «Otra propuesta».
-    expect(find.byIcon(Icons.thumb_down_alt), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey<String>('asistente-propuesta-0')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey<String>('asistente-propuesta-1')),
-      findsNothing,
-    );
+    // TASK-165: corazón y dislike se retiraron de la pantalla.
+    expect(find.byKey(const ValueKey('asistente-me-gusta')), findsNothing);
+    expect(find.byKey(const ValueKey('asistente-otra-opcion')), findsNothing);
+    expect(find.byIcon(Icons.thumb_down_alt_outlined), findsNothing);
   });
 
-  testWidgets('al cambiar un accesorio se agrupa por subcategoría', (
+  testWidgets('la propuesta de accesorios no ofrece cambio de pieza', (
     tester,
   ) async {
     final prendas = <Garment>[
@@ -1100,41 +1062,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await _toca(tester, 'asistente-cambiar-prenda');
-    final piezaAccesorio = find.byWidgetPredicate(
-      (widget) =>
-          widget.key is ValueKey<String> &&
-          (widget.key as ValueKey<String>).value.startsWith(
-            'cambiar-pieza-accesorio-',
-          ),
-    );
-    expect(piezaAccesorio, findsWidgets);
-    await tester.tap(piezaAccesorio.first);
-    await tester.pumpAndSettle();
-
-    // «Cabello» agrupa vincha y lazo sin cambiar sus IDs.
+    // TASK-165: sin cambio de pieza desde esta pantalla.
     expect(
-      find.byKey(const ValueKey<String>('cambiar-grupo-Cabello')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey<String>('cambiar-grupo-Reloj')),
-      findsOneWidget,
-    );
-    await _toca(tester, 'cambiar-grupo-Cabello');
-    expect(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget.key is ValueKey<String> &&
-            (widget.key as ValueKey<String>).value.startsWith(
-              'cambiar-alternativa-acc-',
-            ),
-      ),
-      findsWidgets,
+      find.byKey(const ValueKey<String>('asistente-cambiar-prenda')),
+      findsNothing,
     );
   });
 
-  testWidgets('la lista de cambio incluye Vestido y usa Cambiar/Usar', (
+  testWidgets('sin lista de cambio: las acciones retiradas no aparecen', (
     tester,
   ) async {
     final prendas = <Garment>[
@@ -1154,22 +1089,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await _toca(tester, 'asistente-cambiar-prenda');
+    // TASK-165: la lista de cambio se retiró junto con su botón.
     expect(
-      find.byKey(const ValueKey<String>('cambiar-pieza-vestido-0')),
-      findsOneWidget,
+      find.byKey(const ValueKey<String>('asistente-cambiar-prenda')),
+      findsNothing,
     );
-    // En la lista de categorías la acción es «Cambiar», no «Usar».
-    expect(find.text('Cambiar'), findsWidgets);
     expect(find.text('Usar'), findsNothing);
-
-    await _toca(tester, 'cambiar-pieza-vestido-0');
-    // Dentro de «Elige su reemplazo» se mantiene «Usar».
-    expect(find.text('Usar'), findsWidgets);
-    expect(
-      find.byKey(const ValueKey<String>('cambiar-alternativa-ves-2')),
-      findsOneWidget,
-    );
   });
 
   testWidgets('«Otra propuesta» regenera el outfit completo y avisa', (
@@ -1192,7 +1117,7 @@ void main() {
     expect(_firmaFlatLay(tester), isNot(antes));
   });
 
-  testWidgets('combinar conservando se repite y «Otra propuesta» sigue', (
+  testWidgets('«Otra propuesta» se puede repetir y cada uso cambia', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -1205,31 +1130,136 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await _toca(tester, 'asistente-cambiar-prenda');
-    await _toca(tester, 'cambiar-pieza-superior-0');
-    final alternativa = find.byWidgetPredicate(
-      (widget) =>
-          widget.key is ValueKey<String> &&
-          (widget.key as ValueKey<String>).value.startsWith(
-            'cambiar-alternativa-',
-          ),
-    );
-    await tester.tap(alternativa.first);
-    await tester.pumpAndSettle();
-
-    final conservada = _fotoSuperior(tester);
-    await _toca(tester, 'asistente-combinar-conservando');
     final primera = _firmaFlatLay(tester);
-    expect(_fotoSuperior(tester), conservada);
-
-    await _toca(tester, 'asistente-combinar-conservando');
+    await _toca(tester, 'asistente-otra-propuesta');
     final segunda = _firmaFlatLay(tester);
     expect(segunda, isNot(primera), reason: 'cada uso ofrece algo nuevo');
-    expect(_fotoSuperior(tester), conservada);
+    expect(find.text('Regenerar outfit'), findsOneWidget);
 
     await _toca(tester, 'asistente-otra-propuesta');
-    expect(find.text('Regenerar outfit'), findsOneWidget);
     expect(_firmaFlatLay(tester), isNot(segunda));
+  });
+
+  // --- TASK-204: rechazo de la prenda ancla --------------------------------
+
+  testWidgets('con ancla, un rechazo la retira y abre un outfit nuevo', (
+    tester,
+  ) async {
+    final armario = await _armarioConPrendas();
+    final ancla = armario.garments.firstWhere((p) => p.id == 'sup-1');
+    await _abrirChatDirecto(
+      tester,
+      armario: armario,
+      ancla: ancla,
+      ubicacion: FakeLocation(
+        const LocationResult(
+          status: LocationStatus.autorizada,
+          latitud: 1,
+          longitud: 2,
+        ),
+      ),
+      clima: FakeWeather(
+        const WeatherReading(temperatura: 18, precipitacion: 0, codigoWmo: 2),
+      ),
+    );
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('asistente-entrada')),
+      'No me gusta, quítala',
+    );
+    await _toca(tester, 'asistente-enviar');
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AssistantOutfitResultScreen), findsOneWidget);
+    final resultado = tester.widget<AssistantOutfitResultScreen>(
+      find.byType(AssistantOutfitResultScreen),
+    );
+    expect(resultado.contexto.anclaId, isNull);
+
+    // La confirmación es honesta y se ve al volver del resultado.
+    Navigator.of(tester.element(find.byType(AssistantOutfitResultScreen)))
+        .pop();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Retiré «Blusa blanca»'), findsOneWidget);
+    expect(
+      find.textContaining(AssistantReplies.otroOutfitListo),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('con ancla, «quita la chaqueta» excluye esa prenda', (
+    tester,
+  ) async {
+    final prendas = <Garment>[
+      prendaCategoria(
+        'sup-1',
+        categoria: 'blusas-tops',
+      ).copyWith(nombreEtiqueta: 'Blusa blanca'),
+      prendaCategoria(
+        'inf-1',
+        categoria: 'pantalones',
+      ).copyWith(nombreEtiqueta: 'Pantalón negro'),
+      prendaCategoria('sh-1', categoria: 'calzado', subcategoria: 'mocasines'),
+      prendaCategoria(
+        'ch-1',
+        categoria: 'chaquetas',
+      ).copyWith(nombreEtiqueta: 'Chaqueta denim'),
+    ];
+    final armario = WardrobeViewModel(
+      garmentService: _FakeGarmentServiceConPrendas(prendas),
+      uid: _uid,
+    );
+    await armario.load();
+    final ancla = armario.garments.firstWhere((p) => p.id == 'sup-1');
+    await _abrirChatDirecto(
+      tester,
+      armario: armario,
+      ancla: ancla,
+      ubicacion: FakeLocation(
+        const LocationResult(
+          status: LocationStatus.autorizada,
+          latitud: 1,
+          longitud: 2,
+        ),
+      ),
+      clima: FakeWeather(
+        const WeatherReading(temperatura: 18, precipitacion: 0, codigoWmo: 2),
+      ),
+    );
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('asistente-entrada')),
+      'quita la chaqueta por favor',
+    );
+    await _toca(tester, 'asistente-enviar');
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AssistantOutfitResultScreen), findsOneWidget);
+    final resultado = tester.widget<AssistantOutfitResultScreen>(
+      find.byType(AssistantOutfitResultScreen),
+    );
+    expect(resultado.contexto.incluirChaqueta, isFalse);
+    expect(
+      resultado.contexto.prendasElegibles.any((p) => p.id == 'ch-1'),
+      isFalse,
+    );
+    // La prenda que no se rechazó sigue fija.
+    expect(resultado.contexto.anclaId, 'sup-1');
+  });
+
+  testWidgets('sin ancla, «otro outfit» sigue el flujo normal', (tester) async {
+    await _abrirChatDirecto(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('asistente-entrada')),
+      'otro outfit',
+    );
+    await _toca(tester, 'asistente-enviar');
+
+    expect(find.byType(AssistantOutfitResultScreen), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('asistente-fecha-hoy')),
+      findsOneWidget,
+    );
   });
 }
 
@@ -1258,9 +1288,3 @@ String _firmaFlatLay(WidgetTester tester) => tester
           '${pieza.rol.name}:${pieza.posicion}:${pieza.fotoUrl ?? pieza.etiqueta}',
     )
     .join('|');
-
-String? _fotoSuperior(WidgetTester tester) => tester
-    .widget<AssistantFlatLay>(find.byType(AssistantFlatLay))
-    .piezas
-    .firstWhere((pieza) => pieza.rol == RolPrenda.superior)
-    .fotoUrl;

@@ -1,9 +1,8 @@
+// TASK-009: `flutter.Icons` evita el icono incorrecto de `material_ui`.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart' as flutter show Icons;
 import 'package:material_ui/material_ui.dart';
-import 'package:stylemate/core/constants/stylemate_constants.dart';
 import 'package:stylemate/core/theme/stylemate_theme.dart';
-import 'package:stylemate/core/widgets/stylemate_action_toolbar.dart';
-import 'package:stylemate/core/widgets/stylemate_availability_badge.dart';
 import 'package:stylemate/core/widgets/stylemate_button.dart';
 import 'package:stylemate/core/widgets/stylemate_card.dart';
 import 'package:stylemate/core/widgets/stylemate_empty_state.dart';

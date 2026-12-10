@@ -96,10 +96,21 @@ Future<void> pumpScreen(WidgetTester tester, RegisterViewModel vm) async {
 }
 
 Future<void> chooseCategory(WidgetTester tester, String label) async {
-  // TASK-101: las categorías viven en un carrusel horizontal, no en una fila.
-  final chip = find.text(label);
-  await tester.ensureVisible(chip);
-  await tester.tap(chip);
+  // TASK-190: la categoría se escribe en el diálogo del lápiz de análisis.
+  final lapiz = find.byKey(
+    const ValueKey<String>('register-analisis-categoria'),
+  );
+  await tester.ensureVisible(lapiz);
+  await tester.pumpAndSettle();
+  await tester.tap(lapiz);
+  await tester.pumpAndSettle();
+  await tester.enterText(
+    find.byKey(const ValueKey<String>('register-analisis-categoria-campo')),
+    label,
+  );
+  await tester.tap(
+    find.byKey(const ValueKey<String>('register-analisis-categoria-aceptar')),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -115,9 +126,9 @@ void main() {
         );
         await pumpScreen(tester, vm);
 
-        // TASK-125: cabecera única con logo y los textos del espacio.
-        expect(find.text('Mi armario'), findsOneWidget);
-        expect(find.text('Añade una nueva prenda a tu closet'), findsOneWidget);
+        // TASK-161: sin tarjeta de cabecera; la pantalla empieza en la foto.
+        expect(find.text('Mi armario'), findsNothing);
+        expect(find.text('Añade una nueva prenda a tu closet'), findsNothing);
         // Sin indicador 1-2-3 ni botón «Siguiente».
         expect(find.text('Siguiente'), findsNothing);
         expect(
@@ -126,7 +137,7 @@ void main() {
         );
 
         expect(
-          find.byKey(const ValueKey<String>('register-categoria')),
+          find.byKey(const ValueKey<String>('register-analisis-categoria')),
           findsOneWidget,
         );
         // TASK-109: el aviso de selección manual se retiró de la categoría.
@@ -136,9 +147,9 @@ void main() {
           find.byKey(const ValueKey<String>('register-subcategoria')),
           findsNothing,
         );
-        // La tarjeta de color está en la misma pantalla que la categoría.
+        // La fila de color vive en la misma tarjeta de análisis.
         expect(
-          find.byKey(const ValueKey<String>('register-color')),
+          find.byKey(const ValueKey<String>('register-analisis-color')),
           findsOneWidget,
         );
         // El único botón final guarda.
@@ -147,14 +158,74 @@ void main() {
           findsOneWidget,
         );
 
-        // Catálogo cerrado: las 9 etiquetas se muestran agrupadas en chips.
+        // Catálogo cerrado: la hoja del lápiz ofrece las 9 categorías.
         expect(GarmentFormState.categorias, hasLength(9));
-        expect(find.text('Blusas y tops'), findsOneWidget);
-        expect(find.text('Accesorios'), findsOneWidget);
         await chooseCategory(tester, 'Calzado');
         expect(vm.form.categoria, 'calzado');
+        expect(find.text('Calzado'), findsOneWidget);
       },
     );
+
+    testWidgets('sin foto: marco punteado dorado y texto de detección', (
+      tester,
+    ) async {
+      final vm = RegisterViewModel(
+        garmentService: _TestService(),
+        uid: 'uid-1',
+        photo: const PreparedPhoto(
+          localPath: '',
+          storagePath: '',
+          signedUrl: '',
+        ),
+      );
+      await pumpScreen(tester, vm);
+
+      expect(
+        find.text('Sube una foto para detectar categoría y color'),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.checkroom_outlined), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('register-tomar-foto')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('register-galeria')),
+        findsOneWidget,
+      );
+      // TASK-161: no hay cabecera con logo encima del área de foto.
+      expect(find.text('Mi armario'), findsNothing);
+    });
+
+    testWidgets('320 dp: el formulario se adapta sin desbordes', (
+      tester,
+    ) async {
+      final vm = RegisterViewModel(
+        garmentService: _TestService(),
+        uid: 'uid-1',
+        photo: photo,
+      );
+      tester.view.physicalSize = const Size(320, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        vm.dispose();
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: StyleMateTheme.light(),
+          home: RegisterScreen(viewModel: vm),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(
+        find.byKey(const ValueKey<String>('register-guardar')),
+        findsOneWidget,
+      );
+    });
 
     testWidgets('categoría vacía impide guardar y guía a la categoría', (
       tester,
@@ -186,11 +257,11 @@ void main() {
 
       // Se conservan foto, categoría, color y CTA.
       expect(
-        find.byKey(const ValueKey<String>('register-categoria')),
+        find.byKey(const ValueKey<String>('register-analisis-categoria')),
         findsOneWidget,
       );
       expect(
-        find.byKey(const ValueKey<String>('register-color')),
+        find.byKey(const ValueKey<String>('register-analisis-color')),
         findsOneWidget,
       );
       expect(
@@ -294,7 +365,7 @@ void main() {
       expect(vm.status, RegisterState.exito);
       expect(service.insertCalls, 2);
     });
-    testWidgets('accesorios: el selector agrupado conserva los IDs', (
+    testWidgets('accesorios: la subcategoría ya no se maneja en la interfaz', (
       tester,
     ) async {
       final vm = RegisterViewModel(
@@ -304,34 +375,23 @@ void main() {
       );
       await pumpScreen(tester, vm);
       await chooseCategory(tester, 'Accesorios');
+      expect(vm.form.categoria, 'accesorios');
 
-      for (final id in <String>[
-        SubcategoriaCatalog.reloj,
-        SubcategoriaCatalog.cadena,
-        SubcategoriaCatalog.aretes,
-        SubcategoriaCatalog.pulsera,
-        SubcategoriaCatalog.cinturon,
-        SubcategoriaCatalog.otroAccesorio,
-      ]) {
-        expect(
-          find.byKey(ValueKey<String>('register-subcategoria-chip-$id')),
-          findsWidgets,
-          reason: id,
-        );
-      }
-      final grupo = find.byKey(
-        const ValueKey<String>('register-subcategoria-grupo-cabello'),
+      // TASK-193: sin selector de subcategoría ni chips, tampoco para el
+      // cabello. El dato sigue existiendo en el modelo, pero no en la UI.
+      expect(
+        find.byKey(const ValueKey<String>('register-subcategoria-accesorios')),
+        findsNothing,
       );
-      expect(grupo, findsWidgets);
-      // TASK-143: el cabello es una sola opción general, sin chips
-      // individuales duplicados.
+      expect(
+        find.byKey(
+          const ValueKey<String>('register-subcategoria-grupo-cabello'),
+        ),
+        findsNothing,
+      );
       for (final id in <String>[
-        SubcategoriaCatalog.vincha,
-        SubcategoriaCatalog.lazo,
-        SubcategoriaCatalog.mono,
-        SubcategoriaCatalog.pinza,
-        SubcategoriaCatalog.brocheCabello,
-        SubcategoriaCatalog.coletero,
+        ...SubcategoriaCatalog.accesorios,
+        SubcategoriaCatalog.grupoCabello,
       ]) {
         expect(
           find.byKey(ValueKey<String>('register-subcategoria-chip-$id')),
@@ -339,11 +399,16 @@ void main() {
           reason: id,
         );
       }
-      final grupoVisible = find.text('Cabello');
-      await tester.ensureVisible(grupoVisible);
-      await tester.tap(grupoVisible);
-      await tester.pumpAndSettle();
-      expect(vm.form.subcategoria, SubcategoriaCatalog.grupoCabello);
+      expect(find.text('Subcategoría'), findsNothing);
+      // El resto del formulario (color y guardado) sigue disponible.
+      expect(
+        find.byKey(const ValueKey<String>('register-analisis-color')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('register-guardar')),
+        findsOneWidget,
+      );
     });
   });
 }

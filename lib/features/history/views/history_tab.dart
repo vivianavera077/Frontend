@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:stylemate/core/theme/stylemate_colors.dart';
+import 'package:stylemate/core/theme/stylemate_typography.dart';
 import 'package:stylemate/core/widgets/stylemate_empty_state.dart';
 import 'package:stylemate/core/widgets/stylemate_screen.dart';
+import 'package:stylemate/features/assistant/views/assistant_chat_sheet.dart';
 import 'package:stylemate/features/history/models/history_models.dart';
 import 'package:stylemate/features/history/view_models/historial_view_model.dart';
 import 'package:stylemate/features/history/views/history_calendar_screen.dart';
@@ -99,6 +102,23 @@ class _HistoryTabState extends State<HistoryTab> {
     setState(() => _detalleId = null);
   }
 
+  /// TASK-183: abre la hoja del asistente que ya existe con el armario de esta
+  /// sesión. Solo se ofrece cuando la pestaña recibió un `WardrobeViewModel`
+  /// real: sin él no se dibuja la píldora ni se crea un botón muerto.
+  Future<void> _abrirEstilista() {
+    final wardrobe = widget.wardrobeViewModel;
+    if (wardrobe == null) {
+      return Future<void>.value();
+    }
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: StyleMateColors.oldMoneyCream,
+      builder: (_) => AssistantChatSheet(wardrobe: wardrobe),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_detalleId != null) {
@@ -112,6 +132,7 @@ class _HistoryTabState extends State<HistoryTab> {
     }
     return StyleMateScreen(
       appBar: null,
+      backgroundColor: StyleMateColors.oldMoneyBackground,
       // La columna usa Expanded para el IndexedStack: necesita altura acotada,
       // no el scroll externo (que provoca «unbounded height» en tiempo real).
       scrollable: false,
@@ -120,11 +141,31 @@ class _HistoryTabState extends State<HistoryTab> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 8),
-          // TASK-129: título único, grande y centrado; sin subtítulo repetido.
-          Text(
-            'Historial',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.headlineMedium,
+          // TASK-183: título editorial Old Money con el acceso al asistente
+          // existente a la derecha (solo si hay armario real en la sesión).
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Historial',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: StyleMateTypography.fontDisplay,
+                    fontSize: 34,
+                    fontWeight: FontWeight.w600,
+                    color: StyleMateColors.oldMoneyText,
+                    height: 1.1,
+                  ),
+                ),
+              ),
+              if (widget.wardrobeViewModel != null) ...[
+                const SizedBox(width: 8),
+                // TASK-199: Flexible para que a 320 dp con fuente ampliada la
+                // píldora se recorte en vez de desbordar la fila.
+                Flexible(child: _EstilistaIaPill(onTap: _abrirEstilista)),
+              ],
+            ],
           ),
           const SizedBox(height: 10),
           // Los tres segmentos en una sola línea, con píldoras más pequeñas.
@@ -133,7 +174,7 @@ class _HistoryTabState extends State<HistoryTab> {
               Expanded(
                 child: HistorialSegmento(
                   clave: 'historial-guardados',
-                  etiqueta: 'Historial',
+                  etiqueta: 'Lista',
                   seleccionado: _segmento == 0,
                   onTap: () => setState(() => _segmento = 0),
                 ),
@@ -195,6 +236,66 @@ class _HistoryTabState extends State<HistoryTab> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Píldora «Estilista IA» con el diseño de Inicio (`home_estilista_pill`,
+/// unificado en TASK-199): fondo dorado suave, borde dorado, icono de 16 px y
+/// texto sin emoji. Es solo el acceso visual a la hoja del asistente existente;
+/// no crea conversación ni lógica de recomendación propia.
+class _EstilistaIaPill extends StatelessWidget {
+  const _EstilistaIaPill({this.onTap});
+
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Abrir Estilista IA',
+      child: Material(
+        color: StyleMateColors.oldMoneyGoldSoft,
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: StyleMateColors.oldMoneyGold.withValues(alpha: 0.7),
+          ),
+        ),
+        child: InkWell(
+          key: const ValueKey<String>('historial-estilista-ia'),
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(
+                    Icons.auto_awesome,
+                    size: 16,
+                    color: StyleMateColors.oldMoneyText,
+                  ),
+                  SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      'Estilista IA',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: StyleMateColors.oldMoneyText,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

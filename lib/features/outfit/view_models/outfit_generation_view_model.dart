@@ -70,6 +70,9 @@ class OutfitGenerationViewModel extends ChangeNotifier {
 
   EstadoClima _estadoClima = EstadoClima.idle;
   String? _sugerenciaClima;
+
+  /// Última temperatura real recibida del clima; solo lectura para la tarjeta.
+  double? _temperaturaConsultada;
   bool _incluirAccesorios = false;
   bool _incluirCartera = false;
   String? _tipoCartera;
@@ -115,10 +118,40 @@ class OutfitGenerationViewModel extends ChangeNotifier {
   /// Aviso discreto del respaldo local o del agotamiento remoto.
   String? get avisoGeneracion => _avisoGeneracion;
 
-  /// Texto único cuando el backend no responde: no se culpa a la usuaria ni se
-  /// muestran códigos HTTP.
+  /// Texto único cuando el fallo no corresponde a una causa conocida: no se
+  /// culpa a la usuaria ni se muestran códigos HTTP.
   static const String mensajeRespaldoLocal =
       'No pudimos conectar con el estilista IA, reintenta en un momento';
+
+  /// TASK-201: mensajes honestos por causa. Nunca incluyen URL, token, código
+  /// HTTP ni detalle técnico del servidor.
+  static const String mensajeSinConexion =
+      'No pudimos conectar con el estilista IA. Revisa tu conexión e inténtalo '
+      'de nuevo.';
+  static const String mensajeSinSesion =
+      'Tu sesión venció. Vuelve a iniciar sesión para pedir recomendaciones.';
+  static const String mensajeMotorNoConfigurado =
+      'El estilista IA todavía no está configurado. Inténtalo más tarde.';
+  static const String mensajeErrorServidor =
+      'El estilista IA tuvo un problema. Inténtalo de nuevo en un momento.';
+
+  /// Traduce la excepción controlada a un texto para la persona. El genérico
+  /// queda solo para un fallo desconocido.
+  static String mensajeParaFallo(GenerateOutfitException error) {
+    if (error is GenerateOutfitSinConexion) {
+      return mensajeSinConexion;
+    }
+    if (error is GenerateOutfitSinSesion) {
+      return mensajeSinSesion;
+    }
+    if (error is GenerateOutfitNoConfigurado) {
+      return mensajeMotorNoConfigurado;
+    }
+    if (error is GenerateOutfitErrorServidor) {
+      return mensajeErrorServidor;
+    }
+    return mensajeRespaldoLocal;
+  }
 
   /// Resuelve la prenda real por ID para la foto de la propuesta remota.
   Garment? prendaPorId(String id) {
@@ -208,6 +241,10 @@ class OutfitGenerationViewModel extends ChangeNotifier {
 
   String? get sugerenciaClima => _sugerenciaClima;
 
+  /// Temperatura en °C de la última consulta real de clima (ubicación +
+  /// Open-Meteo). `null` si todavía no se consultó: nunca se inventa.
+  double? get temperaturaConsultada => _temperaturaConsultada;
+
   bool get puedeConfirmarSugerencia =>
       _estadoClima == EstadoClima.sugerido && _sugerenciaClima != null;
 
@@ -269,6 +306,7 @@ class OutfitGenerationViewModel extends ChangeNotifier {
         _falloClima();
         return;
       }
+      _temperaturaConsultada = lectura.temperatura;
       final id = WeatherNormalizer.normalizar(
         temperatura: lectura.temperatura,
         precipitacion: lectura.precipitacion,
@@ -605,11 +643,11 @@ class OutfitGenerationViewModel extends ChangeNotifier {
       _avisoGeneracion = null;
       _emit();
       return true;
-    } on GenerateOutfitException {
+    } on GenerateOutfitException catch (error) {
       _usandoRemotas = false;
       _outfitsGenerados.clear();
       _indiceRemoto = 0;
-      _avisoGeneracion = mensajeRespaldoLocal;
+      _avisoGeneracion = mensajeParaFallo(error);
       _emit();
       return false;
     }

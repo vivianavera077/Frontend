@@ -1,9 +1,15 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' as flutter show Icons;
 import 'package:material_ui/material_ui.dart';
+import 'package:stylemate/core/theme/stylemate_colors.dart';
 
-/// Buscador minimalista de «Mi armario» (TASK-105). La elección de categoría
-/// vive en el carrusel de chips bajo el buscador; no hay botón «Filtrar».
+/// Buscador redondeado de «Mi armario» (TASK-105/TASK-164/TASK-176/TASK-203).
+///
+/// Lupa a la izquierda, placeholder existente y, a la derecha, solo la acción
+/// de limpiar cuando hay texto. El filtro no se repite aquí: los chips de
+/// categoría y «Favoritos» de la fila inferior ya filtran el armario. Old
+/// Money: fondo blanco y bordes dorados suaves. No consulta datos por su
+/// cuenta.
 class WardrobeSearchBar extends StatefulWidget {
   const WardrobeSearchBar({
     super.key,
@@ -40,34 +46,42 @@ class _WardrobeSearchBarState extends State<WardrobeSearchBar> {
               style: const TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w400,
-                color: Color(0xFF2E1A47),
+                color: StyleMateColors.oldMoneyText,
               ),
               decoration: InputDecoration(
                 hintText: 'Buscar por nombre o categoría',
                 hintStyle: TextStyle(
-                  color: Colors.grey[500],
+                  color: StyleMateColors.oldMoneyMuted.withValues(alpha: 0.85),
                   fontSize: 14,
                   fontWeight: FontWeight.w400,
                 ),
                 prefixIcon: const Icon(
                   flutter.Icons.search,
-                  color: Color(0xFF4A148C),
+                  color: StyleMateColors.oldMoneyText,
                   size: 20,
+                ),
+                suffixIconConstraints: const BoxConstraints(
+                  minWidth: 0,
+                  minHeight: 0,
                 ),
                 suffixIcon: widget.controller.text.isEmpty
                     ? null
-                    : IconButton(
-                        key: const ValueKey<String>('wardrobe-search-clear'),
-                        tooltip: 'Limpiar búsqueda',
-                        icon: Icon(
-                          flutter.Icons.close,
-                          color: Colors.grey[600],
-                          size: 20,
+                    : Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: IconButton(
+                          key: const ValueKey<String>('wardrobe-search-clear'),
+                          tooltip: 'Limpiar búsqueda',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(
+                            flutter.Icons.close,
+                            color: StyleMateColors.oldMoneyMuted,
+                            size: 18,
+                          ),
+                          onPressed: _clear,
                         ),
-                        onPressed: _clear,
                       ),
                 filled: true,
-                fillColor: Colors.grey[100],
+                fillColor: Colors.white,
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 12,
@@ -75,21 +89,21 @@ class _WardrobeSearchBarState extends State<WardrobeSearchBar> {
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(30),
                   borderSide: BorderSide(
-                    color: Colors.grey.shade200,
+                    color: StyleMateColors.oldMoneyGold.withValues(alpha: 0.5),
                     width: 1,
                   ),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(30),
                   borderSide: BorderSide(
-                    color: Colors.grey.shade200,
+                    color: StyleMateColors.oldMoneyGold.withValues(alpha: 0.5),
                     width: 1,
                   ),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(30),
                   borderSide: const BorderSide(
-                    color: Color(0xFFB39DDB),
+                    color: StyleMateColors.oldMoneyGold,
                     width: 1.5,
                   ),
                 ),

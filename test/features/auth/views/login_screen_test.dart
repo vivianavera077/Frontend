@@ -69,7 +69,7 @@ void main() {
       );
       expect(
         (image.image as AssetImage).assetName,
-        'assets/images/StyleMate.png',
+        'assets/images/stylemate_logo_oficial_transparente.png',
       );
       // Ninguna letra «S» suelta como logotipo.
       expect(find.text('S'), findsNothing);

@@ -169,6 +169,72 @@ void main() {
     },
   );
 
+  test('PLAN_ANTES_DEL_LIMITE conserva el mensaje seguro del backend', () async {
+    const mensaje =
+        'No puedes planificar este outfit tan pronto: se usó recientemente. '
+        'Elige una fecha igual o posterior al 2026-11-27 (plazo de repetición '
+        'de 7 días).';
+    final servicio = DefaultHistoryService(
+      remote: HttpHistoryRemote(
+        client: MockClient(
+          (_) async => json(<String, dynamic>{
+            'error': <String, dynamic>{
+              'code': 'PLAN_ANTES_DEL_LIMITE',
+              'message': mensaje,
+              'detalleInterno': 'no debe mostrarse',
+            },
+          }, status: 409),
+        ),
+        baseUrl: 'http://servidor.invalid',
+        accessTokenProvider: () => 'jwt-falso-de-prueba',
+      ),
+    );
+    try {
+      await servicio.crearPlan(
+        outfitId: 'o-1',
+        fecha: '2026-11-26',
+        hoy: '2026-11-21',
+      );
+      fail('Debía lanzar');
+    } on HistoryServiceException catch (error) {
+      expect(error.code, 'PLAN_ANTES_DEL_LIMITE');
+      expect(error.message, mensaje);
+      expect(error.message, contains('2026-11-27'));
+      expect(error.message, isNot(contains('detalleInterno')));
+      expect(error.message, isNot(contains('409')));
+      expect(error.message, isNot(contains('servidor.invalid')));
+    }
+  });
+
+  test('otros códigos de error conservan el mensaje genérico', () async {
+    final servicio = DefaultHistoryService(
+      remote: HttpHistoryRemote(
+        client: MockClient(
+          (_) async => json(<String, dynamic>{
+            'error': <String, dynamic>{
+              'code': 'OTRO_CODIGO',
+              'message': 'texto que no debe mostrarse',
+            },
+          }, status: 409),
+        ),
+        baseUrl: 'http://servidor.invalid',
+        accessTokenProvider: () => 'jwt-falso-de-prueba',
+      ),
+    );
+    expect(
+      () => servicio.crearPlan(
+        outfitId: 'o-1',
+        fecha: '2026-11-26',
+        hoy: '2026-11-21',
+      ),
+      throwsA(
+        isA<HistoryServiceException>()
+            .having((e) => e.message, 'mensaje', HistoryMessages.generic)
+            .having((e) => e.code, 'código', isNull),
+      ),
+    );
+  });
+
   test('sin token no se envía nada y se pide iniciar sesión', () async {
     var peticiones = 0;
     final servicio = DefaultHistoryService(

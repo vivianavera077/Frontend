@@ -6,6 +6,14 @@ import 'package:stylemate/core/widgets/stylemate_empty_state.dart';
 import 'package:stylemate/core/widgets/stylemate_loading.dart';
 import 'package:stylemate/features/assistant/views/assistant_chat_sheet.dart';
 import 'package:stylemate/features/assistant/widgets/assistant_bubble.dart';
+import 'package:stylemate/features/history/view_models/historial_view_model.dart';
+import 'package:stylemate/features/history/views/history_dialogs.dart'
+    show FechaPicker;
+import 'package:stylemate/features/history/views/history_tab.dart';
+import 'package:stylemate/features/home/views/home_screen.dart';
+import 'package:stylemate/features/outfit/data/saved_outfit_service.dart';
+import 'package:stylemate/features/profile/view_models/profile_view_model.dart';
+import 'package:stylemate/features/profile/views/profile_screen.dart';
 import 'package:stylemate/features/wardrobe/view_models/wardrobe_view_model.dart';
 
 /// Permite volver a Armario sin apilar rutas ni reiniciar `IndexedStack`.
@@ -26,7 +34,13 @@ class VolverAlArmarioScope extends InheritedWidget {
       oldWidget.onVolverAlArmario != onVolverAlArmario;
 }
 
-/// Shell privado con tres destinos y estado por pestaña.
+/// Shell privado con cuatro destinos y estado por pestaña.
+///
+/// TASK-192: «Inicio» es el primer destino (portada Old Money) y conserva los
+/// tres destinos existentes: Armario, Historial y Perfil. El shell no crea
+/// ViewModels nuevos de producto: los toma de las pantallas que ya recibe
+/// (`ProfileScreen`, `HistoryTab`) y del armario de la sesión, porque
+/// `main.dart` no forma parte de esta tarjeta.
 ///
 /// TASK-127: la sección de maquillaje se retiró de la interfaz por decisión de
 /// Viviana (app de moda, no de belleza). El código y el backend de M5 siguen
@@ -88,7 +102,7 @@ class _PrivateShellState extends State<PrivateShell> {
     setState(() => _burbujaOffset = nuevo);
   }
 
-  void _irAlArmario() => _onDestinoSeleccionado(0);
+  void _irAlArmario() => _onDestinoSeleccionado(1);
 
   /// TASK-116: abre el asistente sobre el shell. La hoja crea su propio
   /// `OutfitGenerationViewModel` y lo libera al cerrarse; no comparte estado
@@ -129,6 +143,28 @@ class _PrivateShellState extends State<PrivateShell> {
     setState(() => _index = index);
   }
 
+  /// Las pantallas llegan ya construidas desde `main.dart` (fuera de esta
+  /// tarjeta): el shell solo lee sus ViewModels públicos para Inicio.
+  ProfileViewModel? get _perfilViewModel {
+    final perfil = widget.profile;
+    return perfil is ProfileScreen ? perfil.viewModel : null;
+  }
+
+  HistorialViewModel? get _historialViewModel {
+    final historial = widget.history;
+    return historial is HistoryTab ? historial.viewModel : null;
+  }
+
+  SavedOutfitService? get _savedOutfitService {
+    final perfil = widget.profile;
+    return perfil is ProfileScreen ? perfil.savedOutfitService : null;
+  }
+
+  FechaPicker? get _selectorFecha {
+    final historial = widget.history;
+    return historial is HistoryTab ? historial.selectorFecha : null;
+  }
+
   @override
   Widget build(BuildContext context) {
     const semanticLoading = 'Actualizando tu armario…';
@@ -152,6 +188,20 @@ class _PrivateShellState extends State<PrivateShell> {
                   IndexedStack(
                     index: _index,
                     children: <Widget>[
+                      // TASK-192: Inicio primero, con el armario de la sesión y
+                      // los ViewModels ya existentes de Perfil e Historial.
+                      HomeScreen(
+                        wardrobe: widget.wardrobeViewModel,
+                        profile: _perfilViewModel,
+                        historial: _historialViewModel,
+                        savedOutfits: _savedOutfitService,
+                        selectorFecha: _selectorFecha,
+                        onOpenAssistant: widget.wardrobeViewModel == null
+                            ? null
+                            : () => unawaited(
+                                _abrirAsistente(widget.wardrobeViewModel!),
+                              ),
+                      ),
                       widget.wardrobe,
                       widget.history ??
                           const StyleMateEmptyState(
@@ -202,6 +252,12 @@ class _PrivateShellState extends State<PrivateShell> {
         selectedIndex: _index,
         onDestinationSelected: _onDestinoSeleccionado,
         destinations: const <NavigationDestination>[
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Inicio',
+            tooltip: 'Inicio',
+          ),
           NavigationDestination(
             icon: Icon(Icons.checkroom_outlined),
             selectedIcon: Icon(Icons.checkroom),

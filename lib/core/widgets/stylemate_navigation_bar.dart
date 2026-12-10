@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:stylemate/core/theme/stylemate_theme.dart';
+import 'package:stylemate/core/theme/stylemate_colors.dart';
 
 /// Navegación inferior responsive: cinco destinos, icono + etiqueta + semántica.
 class StyleMateNavigationBar extends StatelessWidget {
@@ -25,18 +25,21 @@ class StyleMateNavigationBar extends StatelessWidget {
         label: 'Navegación principal',
         child: DecoratedBox(
           decoration: const BoxDecoration(
-            color: StyleMateTheme.complementary,
-            border: Border(top: BorderSide(color: StyleMateTheme.cardBorder)),
+            // TASK-176: crema Old Money; estructura y destinos intactos.
+            color: StyleMateColors.oldMoneyCream,
+            border: Border(
+              top: BorderSide(color: StyleMateColors.oldMoneyLine),
+            ),
           ),
           child: NavigationBar(
             selectedIndex: selectedIndex,
             onDestinationSelected: onDestinationSelected,
-            backgroundColor: StyleMateTheme.complementary,
-            surfaceTintColor: StyleMateTheme.complementary,
+            backgroundColor: StyleMateColors.oldMoneyCream,
+            surfaceTintColor: StyleMateColors.oldMoneyCream,
             elevation: 0,
             height: height,
             labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-            indicatorColor: StyleMateTheme.secondary,
+            indicatorColor: StyleMateColors.oldMoneyGold.withValues(alpha: 0.3),
             destinations: destinations,
           ),
         ),

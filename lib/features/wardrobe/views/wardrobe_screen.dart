@@ -3,11 +3,13 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart' as flutter show Icons;
 import 'package:material_ui/material_ui.dart';
+import 'package:stylemate/core/theme/stylemate_colors.dart';
 import 'package:stylemate/core/widgets/stylemate_card.dart';
 import 'package:stylemate/core/widgets/stylemate_photo.dart';
 import 'package:stylemate/core/widgets/stylemate_screen.dart';
 import 'package:stylemate/core/widgets/stylemate_state.dart'
     show StyleMateErrorState, StyleMateLoadingState;
+import 'package:stylemate/features/assistant/views/assistant_chat_sheet.dart';
 import 'package:stylemate/features/wardrobe/models/garment.dart';
 import 'package:stylemate/features/wardrobe/models/wardrobe_filter_state.dart';
 import 'package:stylemate/features/wardrobe/makeup/models/makeup_product.dart';
@@ -18,6 +20,7 @@ import 'package:stylemate/features/wardrobe/wardrobe_routes.dart';
 import 'package:stylemate/features/auth/widgets/auth_button.dart';
 import 'package:stylemate/features/wardrobe/views/wardrobe_collection.dart';
 import 'package:stylemate/features/wardrobe/view_models/wardrobe_view_model.dart';
+import 'package:stylemate/features/wardrobe/widgets/perchero_del_dia.dart';
 import 'package:stylemate/features/wardrobe/widgets/wardrobe_category_carousel.dart';
 import 'package:stylemate/features/wardrobe/widgets/wardrobe_garment_card.dart';
 import 'package:stylemate/features/wardrobe/widgets/wardrobe_header.dart';
@@ -110,6 +113,38 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   void _clearSearchAndFilters() {
     _searchController.clear();
     widget.viewModel.clearSearchAndFilters();
+  }
+
+  /// Quita solo los filtros de categoría activos usando la lógica existente.
+  void _quitarFiltrosCategoria() {
+    for (final id in widget.viewModel.filters.categorias.toList()) {
+      widget.viewModel.toggleFilter(WardrobeFilterState.dimensionCategoria, id);
+    }
+  }
+
+  /// TASK-176: abre el asistente de estilo que ya existe con el armario de
+  /// esta sesión. No crea lógica de recomendación nueva.
+  Future<void> _abrirEstilista() {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: StyleMateColors.oldMoneyCream,
+      builder: (_) => AssistantChatSheet(wardrobe: widget.viewModel),
+    );
+  }
+
+  /// TASK-203: «Usar hoy» del perchero abre el asistente existente con la
+  /// prenda elegida como ancla para que la IA la conserve en sus propuestas.
+  Future<void> _abrirEstilistaCon(Garment prenda) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: StyleMateColors.oldMoneyCream,
+      builder: (_) =>
+          AssistantChatSheet(wardrobe: widget.viewModel, ancla: prenda),
+    );
   }
 
   Future<void> _openAddGarment() async {
@@ -221,9 +256,11 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF4D6),
+        // TASK-176: aviso en crema/dorado Old Money; conserva el significado
+        // de advertencia con texto e icono propios.
+        color: StyleMateColors.oldMoneyGoldSoft,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE0B84C)),
+        border: Border.all(color: StyleMateColors.oldMoneyGold),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -275,7 +312,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                       style: TextButton.styleFrom(
                         visualDensity: VisualDensity.compact,
                         padding: const EdgeInsets.symmetric(horizontal: 6),
-                        foregroundColor: const Color(0xFF4A148C),
+                        foregroundColor: StyleMateColors.oldMoneyText,
                       ),
                       onPressed: () => _openRegister(photo),
                       child: const Text('Continuar registro'),
@@ -362,23 +399,24 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   Widget _buildEmpty() {
     return StyleMateCard(
       padding: const EdgeInsets.all(24),
-      color: Colors.white,
+      color: StyleMateColors.oldMoneyCream,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           const Icon(
             flutter.Icons.checkroom,
             size: 44,
-            color: Color(0xFF4A148C),
+            color: StyleMateColors.oldMoneyGold,
           ),
           const SizedBox(height: 12),
           const Text(
             'Tu armario está vacío',
             textAlign: TextAlign.center,
             style: TextStyle(
+              fontFamily: 'serif',
               fontSize: 20,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF4A148C),
+              color: StyleMateColors.oldMoneyText,
             ),
           ),
           const SizedBox(height: 8),
@@ -389,7 +427,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w400,
-              color: Colors.grey[600],
+              color: StyleMateColors.oldMoneyMuted,
               height: 1.5,
             ),
           ),
@@ -403,23 +441,24 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
       label: 'Sin resultados',
       child: StyleMateCard(
         padding: const EdgeInsets.all(24),
-        color: Colors.white,
+        color: StyleMateColors.oldMoneyCream,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             const Icon(
               flutter.Icons.search_off,
               size: 40,
-              color: Color(0xFF4A148C),
+              color: StyleMateColors.oldMoneyGold,
             ),
             const SizedBox(height: 12),
             const Text(
               'No encontramos prendas',
               textAlign: TextAlign.center,
               style: TextStyle(
+                fontFamily: 'serif',
                 fontSize: 20,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF4A148C),
+                color: StyleMateColors.oldMoneyText,
               ),
             ),
             const SizedBox(height: 8),
@@ -430,7 +469,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w400,
-                color: Colors.grey[600],
+                color: StyleMateColors.oldMoneyMuted,
                 height: 1.5,
               ),
             ),
@@ -451,9 +490,19 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   @override
   Widget build(BuildContext context) {
     final visible = widget.viewModel.visibleGarments;
+    // Contador del encabezado sobre el inventario propio activo, no sobre la
+    // vista filtrada: aplicar filtros no debe cambiar el total.
+    final activas = widget.viewModel.garments
+        .where((g) => g.activa)
+        .toList(growable: false);
+    final total = activas.length;
+    final disponiblesList = activas
+        .where((g) => g.estaDisponible)
+        .toList(growable: false);
+    final disponibles = disponiblesList.length;
     return StyleMateScreen(
       maxWidth: 412,
-      backgroundColor: Colors.white,
+      backgroundColor: StyleMateColors.oldMoneyBackground,
       // TASK-149: el armario crece desde arriba; no se centra en la pantalla
       // cuando hay pocas prendas.
       scrollable: false,
@@ -461,8 +510,9 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
       floatingActionButton: FloatingActionButton(
         key: const ValueKey<String>('wardrobe-add-fab'),
         tooltip: 'Añadir prenda',
-        backgroundColor: const Color(0xFFB39DDB),
-        foregroundColor: Colors.white,
+        // TASK-176: dorado Old Money con icono oscuro (contraste accesible).
+        backgroundColor: StyleMateColors.oldMoneyGold,
+        foregroundColor: StyleMateColors.oldMoneyText,
         elevation: 3,
         onPressed: _openAddGarment,
         child: const Icon(flutter.Icons.add, size: 28),
@@ -474,7 +524,11 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              const WardrobeHeader(),
+              WardrobeHeader(
+                total: total,
+                disponibles: disponibles,
+                onAbrirEstilista: _abrirEstilista,
+              ),
               if (_pending.isNotEmpty) ...<Widget>[
                 _buildPendingSection(),
                 const SizedBox(height: 16),
@@ -484,11 +538,21 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                 onChanged: widget.viewModel.setQuery,
               ),
               const SizedBox(height: 14),
+              PercheroDelDia(
+                garments: disponiblesList,
+                onUsarHoy: _abrirEstilistaCon,
+              ),
+              const SizedBox(height: 14),
               WardrobeCategoryCarousel(
                 filters: widget.viewModel.filters,
                 onCategoryTap: (id) => widget.viewModel.toggleFilter(
                   WardrobeFilterState.dimensionCategoria,
                   id,
+                ),
+                onTodo: _quitarFiltrosCategoria,
+                onFavoritas: () => widget.viewModel.toggleFilter(
+                  WardrobeFilterState.dimensionFavoritas,
+                  'true',
                 ),
               ),
               const SizedBox(height: 6),

@@ -64,7 +64,7 @@ class StyleMateCatalogChip extends StatelessWidget {
               color: !enabled
                   ? StyleMateTheme.line
                   : selected
-                  ? const Color(0xFFB39DDB)
+                  ? StyleMateTheme.tertiary
                   : StyleMateTheme.line,
               width: selected ? 1.5 : 1,
             ),

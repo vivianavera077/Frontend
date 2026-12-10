@@ -2,11 +2,11 @@
 import 'package:flutter/material.dart' as flutter show Icons;
 import 'package:material_ui/material_ui.dart';
 import 'package:stylemate/core/constants/stylemate_constants.dart';
-import 'package:stylemate/core/theme/stylemate_theme.dart';
+import 'package:stylemate/core/theme/stylemate_colors.dart';
+import 'package:stylemate/core/theme/stylemate_typography.dart';
+import 'package:stylemate/core/widgets/stylemate_button.dart';
 import 'package:stylemate/core/widgets/stylemate_catalog_chip.dart';
 import 'package:stylemate/core/widgets/stylemate_option_group.dart';
-import 'package:stylemate/features/auth/widgets/auth_button.dart';
-import 'package:stylemate/features/auth/widgets/auth_card.dart';
 import 'package:stylemate/features/profile/models/profile_preferences.dart';
 import 'package:stylemate/features/profile/view_models/profile_view_model.dart';
 
@@ -15,6 +15,10 @@ import 'package:stylemate/features/profile/view_models/profile_view_model.dart';
 /// Las tres pantallas comparten el mismo [ProfileViewModel] y, por tanto, un
 /// único borrador. Editar un grupo no altera los demás y solo [save] escribe en
 /// `profiles`; las pantallas de estilos y colores nunca guardan por su cuenta.
+///
+/// TASK-189: rediseño Old Money. Las reglas de preferencias y guardado no
+/// cambian; los colores se siguen eligiendo con [ProfileViewModel.toggleColor]
+/// y el texto libre con [ProfileViewModel.setColoresDesdeTexto].
 class ProfileEditScreen extends StatefulWidget {
   const ProfileEditScreen({super.key, required this.viewModel});
 
@@ -141,14 +145,14 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                   height: 16,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: StyleMateTheme.primary,
+                    color: _oldMoneyGold,
                   ),
                 ),
                 SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'Cargando tu perfil…',
-                    style: TextStyle(fontSize: 13, color: StyleMateTheme.muted),
+                    style: TextStyle(fontSize: 13, color: _oldMoneyMuted),
                   ),
                 ),
               ],
@@ -157,8 +161,9 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
           const SizedBox(height: 12),
         ],
         if (vm.status == ProfileLoadStatus.error) ...[
-          AuthCard(
-            error: true,
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: _oldMoneyCard(),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -166,7 +171,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                   vm.errorMessage ?? 'No pudimos cargar tu perfil.',
                   style: const TextStyle(
                     fontSize: 14,
-                    color: StyleMateTheme.contrast,
+                    color: _oldMoneyText,
                     height: 1.5,
                   ),
                 ),
@@ -174,6 +179,9 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                 if (!vm.errorAlGuardar)
                   StyleMateButton(
                     label: 'Reintentar',
+                    backgroundColor: _oldMoneyGold,
+                    foregroundColor: _oldMoneyText,
+                    borderColor: _oldMoneyGold,
                     onPressed: saving ? null : () => vm.load(),
                   ),
               ],
@@ -181,18 +189,13 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
           ),
           const SizedBox(height: 16),
         ],
-        AuthCard(
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: _oldMoneyCard(),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Datos visibles',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: StyleMateTheme.contrast,
-                ),
-              ),
+            children: <Widget>[
+              _tituloSeccion('Datos visibles'),
               const SizedBox(height: 12),
               TextField(
                 controller: _nombreController,
@@ -200,20 +203,72 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                 onChanged: vm.setNombre,
                 textCapitalization: TextCapitalization.words,
                 maxLength: 60,
-                decoration: const InputDecoration(
-                  labelText: 'Nombre visible',
-                  hintText: 'Escribe tu nombre',
-                  helperText: 'Si lo dejas vacío, aparecerá «Sin nombre».',
+                decoration: _campoOldMoney(
+                  label: 'Nombre visible',
+                  hint: 'Escribe tu nombre',
+                  helper: 'Si lo dejas vacío, aparecerá «Sin nombre».',
                 ),
               ),
             ],
           ),
         ),
         const SizedBox(height: 16),
-        AuthCard(
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: _oldMoneyCard(),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+            children: <Widget>[
+              _tituloSeccion('Color favorito'),
+              const SizedBox(height: 4),
+              const Text(
+                'Toca uno o varios colores del catálogo.',
+                style: TextStyle(fontSize: 12, color: _oldMoneyMuted),
+              ),
+              const SizedBox(height: 10),
+              Semantics(
+                label: 'Opciones de colores favoritos',
+                child: Wrap(
+                  spacing: 2,
+                  runSpacing: 2,
+                  children: <Widget>[
+                    for (final id in ProfilePreferenceCatalog.colorIds)
+                      _colorDot(vm, id),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _resumenColores(vm),
+                key: const ValueKey<String>('perfil-colores-resumen'),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: _oldMoneyMuted,
+                  height: 1.4,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: _oldMoneyCard(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const Text(
+                'O escribe el color',
+                style: TextStyle(
+                  fontFamily: StyleMateTypography.fontDisplay,
+                  fontFamilyFallback: StyleMateTypography.fontFamilyFallback,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: _oldMoneyText,
+                ),
+              ),
+              const SizedBox(height: 8),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
@@ -224,11 +279,11 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                       enabled: !saving,
                       textInputAction: TextInputAction.done,
                       onSubmitted: (_) => _aplicarColorFavorito(vm),
-                      decoration: InputDecoration(
-                        labelText: 'Color favorito',
-                        hintText: 'Ej. Azul, rojo',
-                        errorText: _errorColorEscrito,
-                        isDense: true,
+                      decoration: _campoOldMoney(
+                        label: 'Color favorito',
+                        hint: 'Ej. Azul, rojo',
+                        error: _errorColorEscrito,
+                        dense: true,
                       ),
                     ),
                   ),
@@ -237,10 +292,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                     key: const ValueKey<String>('perfil-color-agregar'),
                     tooltip: 'Guardar color favorito',
                     onPressed: saving ? null : () => _aplicarColorFavorito(vm),
-                    icon: const Icon(
-                      Icons.check,
-                      color: StyleMateTheme.primary,
-                    ),
+                    icon: const Icon(Icons.check, color: _oldMoneyText),
                   ),
                 ],
               ),
@@ -248,18 +300,13 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        AuthCard(
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: _oldMoneyCard(),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Tono de piel (opcional)',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: StyleMateTheme.contrast,
-                ),
-              ),
+            children: <Widget>[
+              _tituloSeccion('Tono de piel (opcional)'),
               const SizedBox(height: 12),
               _opcionGrupo(
                 'Tono de piel',
@@ -280,7 +327,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               'reintenta antes de guardar.',
               style: TextStyle(
                 fontSize: 12,
-                color: StyleMateTheme.muted,
+                color: _oldMoneyMuted,
                 height: 1.4,
               ),
             ),
@@ -292,6 +339,9 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
           onPressed: saving || sinDatos ? null : _saveAndClose,
           isLoading: saving,
           enabled: !saving && !sinDatos,
+          backgroundColor: _oldMoneyGold,
+          foregroundColor: _oldMoneyText,
+          borderColor: _oldMoneyGold,
         ),
         const SizedBox(height: 8),
         TextButton(
@@ -303,10 +353,69 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                 },
           child: const Text(
             'Descartar cambios',
-            style: TextStyle(color: StyleMateTheme.muted),
+            style: TextStyle(color: _oldMoneyMuted),
           ),
         ),
       ],
+    );
+  }
+
+  /// Texto de apoyo con los nombres de los colores ya elegidos; nunca sustituye
+  /// a la muestra ni al nombre individual de cada opción.
+  String _resumenColores(ProfileViewModel vm) {
+    final ids = vm.draftColores;
+    if (ids.isEmpty) {
+      return 'Ningún color seleccionado.';
+    }
+    final nombres = ids
+        .map((id) => ProfilePreferenceCatalog.colorLabels[id] ?? id)
+        .join(', ');
+    return 'Seleccionados: $nombres';
+  }
+
+  /// Bolita pequeña de un color del catálogo con selección múltiple. El área
+  /// táctil mide 48 dp aunque el círculo visible sea pequeño.
+  Widget _colorDot(ProfileViewModel vm, String id) {
+    final etiqueta = ProfilePreferenceCatalog.label(
+      id,
+      ProfilePreferenceCatalog.colorLabels,
+    );
+    final muestra = ProfilePreferenceCatalog.colorSwatches[id];
+    final seleccionado = vm.draftColores.contains(id);
+    final colorIcono = muestra == null || muestra.computeLuminance() > 0.5
+        ? _oldMoneyText
+        : Colors.white;
+    return Semantics(
+      button: true,
+      selected: seleccionado,
+      label: 'Color $etiqueta',
+      excludeSemantics: true,
+      child: SizedBox(
+        width: 48,
+        height: 48,
+        child: InkWell(
+          key: ValueKey<String>('perfil-color-chip-$id'),
+          borderRadius: BorderRadius.circular(24),
+          onTap: () => vm.toggleColor(id),
+          child: Center(
+            child: Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: muestra,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: seleccionado ? _oldMoneyGold : _oldMoneyLine,
+                  width: seleccionado ? 2.5 : 1,
+                ),
+              ),
+              child: seleccionado
+                  ? Icon(Icons.check, size: 16, color: colorIcono)
+                  : null,
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -317,7 +426,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     'medio': Color(0xFFD9A377),
     'medio-oscuro': Color(0xFFB97C4E),
     'oscuro': Color(0xFF7A4A2B),
-    'prefiero-no-indicarlo': Color(0xFFD6C6FC),
+    'prefiero-no-indicarlo': StyleMateColors.line,
   };
 
   /// Tono de piel con muestra de color, dos opciones por fila.
@@ -336,7 +445,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
           style: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
-            color: StyleMateTheme.contrast,
+            color: _oldMoneyText,
           ),
         ),
         const SizedBox(height: 8),
@@ -371,7 +480,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     bool seleccionado,
     VoidCallback onTap,
   ) {
-    final color = _tonosPiel[id] ?? StyleMateTheme.secondary;
+    final color = _tonosPiel[id] ?? StyleMateColors.oldMoneyGoldSoft;
     return Semantics(
       button: true,
       selected: seleccionado,
@@ -385,13 +494,11 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
             color: seleccionado
-                ? StyleMateTheme.secondary
-                : StyleMateTheme.complementary,
+                ? StyleMateColors.oldMoneyGoldSoft
+                : _oldMoneyCream,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: seleccionado
-                  ? const Color(0xFFB39DDB)
-                  : StyleMateTheme.line,
+              color: seleccionado ? _oldMoneyGold : _oldMoneyLine,
               width: seleccionado ? 1.5 : 1,
             ),
           ),
@@ -403,14 +510,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                 decoration: BoxDecoration(
                   color: color,
                   shape: BoxShape.circle,
-                  border: Border.all(color: StyleMateTheme.line),
+                  border: Border.all(color: _oldMoneyLine),
                 ),
                 child: id == 'prefiero-no-indicarlo'
-                    ? const Icon(
-                        Icons.block,
-                        size: 14,
-                        color: StyleMateTheme.muted,
-                      )
+                    ? const Icon(Icons.block, size: 14, color: _oldMoneyMuted)
                     : null,
               ),
               const SizedBox(width: 8),
@@ -422,7 +525,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                     fontWeight: seleccionado
                         ? FontWeight.w700
                         : FontWeight.w500,
-                    color: StyleMateTheme.contrast,
+                    color: _oldMoneyText,
                   ),
                 ),
               ),
@@ -458,12 +561,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     // Para tono es selección única; para estilos/colores es múltiple. El
     // grupo solo permite una selección activa visualmente; el VM gestiona el
     // borrado/múltiple para estilos y colores.
-    String? activa;
-    if (grupo == 'tono') {
-      activa = seleccionados.isNotEmpty ? seleccionados.first : null;
-    } else {
-      activa = seleccionados.isNotEmpty ? seleccionados.first : null;
-    }
+    final activa = seleccionados.isNotEmpty ? seleccionados.first : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -473,7 +571,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
           style: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
-            color: StyleMateTheme.contrast,
+            color: _oldMoneyText,
           ),
         ),
         const SizedBox(height: 8),
@@ -500,7 +598,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: StyleMateTheme.tertiary,
+                  color: StyleMateColors.oldMoneyGoldSoft,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
@@ -508,7 +606,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: StyleMateTheme.contrast,
+                    color: _oldMoneyText,
                   ),
                 ),
               ),
@@ -536,10 +634,10 @@ class StylesEditScreen extends StatelessWidget {
         final selected = vm.draftEstilos;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+          children: <Widget>[
             const Text(
               'Puedes elegir más de uno.',
-              style: TextStyle(fontSize: 14, color: StyleMateTheme.muted),
+              style: TextStyle(fontSize: 14, color: _oldMoneyMuted),
             ),
             const SizedBox(height: 16),
             Semantics(
@@ -572,7 +670,7 @@ class StylesEditScreen extends StatelessWidget {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: StyleMateTheme.tertiary,
+                    color: StyleMateColors.oldMoneyGoldSoft,
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
@@ -580,7 +678,7 @@ class StylesEditScreen extends StatelessWidget {
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: StyleMateTheme.contrast,
+                      color: _oldMoneyText,
                     ),
                   ),
                 ),
@@ -590,6 +688,9 @@ class StylesEditScreen extends StatelessWidget {
             StyleMateButton(
               label: 'Listo',
               onPressed: () => Navigator.of(context).pop(),
+              backgroundColor: _oldMoneyGold,
+              foregroundColor: _oldMoneyText,
+              borderColor: _oldMoneyGold,
             ),
           ],
         );
@@ -615,13 +716,13 @@ class ColorsEditScreen extends StatelessWidget {
       body: (context, vm) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+          children: <Widget>[
             const Text(
               'Puedes quitarlos cuando quieras. Elegir colores solo orienta '
               'las sugerencias; no limita qué puedes combinar.',
               style: TextStyle(
                 fontSize: 13,
-                color: StyleMateTheme.muted,
+                color: _oldMoneyMuted,
                 height: 1.5,
               ),
             ),
@@ -649,10 +750,7 @@ class ColorsEditScreen extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: ProfilePreferenceCatalog.colorSwatches[id],
                           shape: BoxShape.circle,
-                          border: Border.all(
-                            color: StyleMateTheme.primary,
-                            width: 1,
-                          ),
+                          border: Border.all(color: _oldMoneyGold, width: 1),
                         ),
                       ),
                     ),
@@ -663,6 +761,9 @@ class ColorsEditScreen extends StatelessWidget {
             StyleMateButton(
               label: 'Listo',
               onPressed: () => Navigator.of(context).pop(),
+              backgroundColor: _oldMoneyGold,
+              foregroundColor: _oldMoneyText,
+              borderColor: _oldMoneyGold,
             ),
           ],
         );
@@ -688,7 +789,7 @@ class _PreferenceScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: StyleMateTheme.complementary,
+      backgroundColor: _oldMoneyBackground,
       body: SafeArea(
         // TASK-148: el contenido queda arriba. Con Center, una pantalla con
         // pocos datos se veía a media altura y se movía según su altura.
@@ -707,7 +808,7 @@ class _PreferenceScaffold extends StatelessWidget {
                 builder: (context, _) {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
+                    children: <Widget>[
                       // Título a la altura de la flecha de volver.
                       Row(
                         children: <Widget>[
@@ -723,7 +824,7 @@ class _PreferenceScaffold extends StatelessWidget {
                                 tooltip: 'Volver al perfil',
                                 icon: const Icon(
                                   flutter.Icons.arrow_back,
-                                  color: StyleMateTheme.primary,
+                                  color: _oldMoneyText,
                                 ),
                                 onPressed: () => Navigator.of(context).pop(),
                               ),
@@ -734,9 +835,13 @@ class _PreferenceScaffold extends StatelessWidget {
                             child: Text(
                               title,
                               style: const TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                                color: StyleMateTheme.contrast,
+                                fontFamily: StyleMateTypography.fontDisplay,
+                                fontFamilyFallback:
+                                    StyleMateTypography.fontFamilyFallback,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w600,
+                                color: _oldMoneyText,
+                                height: 1.1,
                               ),
                             ),
                           ),
@@ -751,7 +856,7 @@ class _PreferenceScaffold extends StatelessWidget {
                               subtitle,
                               style: const TextStyle(
                                 fontSize: 13,
-                                color: StyleMateTheme.muted,
+                                color: _oldMoneyMuted,
                               ),
                             ),
                             const SizedBox(height: 20),
@@ -769,4 +874,61 @@ class _PreferenceScaffold extends StatelessWidget {
       ),
     );
   }
+}
+
+// Paleta Old Money de la vista (TASK-189): aliases de los tokens existentes.
+const Color _oldMoneyBackground = StyleMateColors.oldMoneyBackground;
+const Color _oldMoneyCream = StyleMateColors.oldMoneyCream;
+const Color _oldMoneyGold = StyleMateColors.oldMoneyGold;
+const Color _oldMoneyText = StyleMateColors.oldMoneyText;
+const Color _oldMoneyMuted = StyleMateColors.oldMoneyMuted;
+const Color _oldMoneyLine = StyleMateColors.oldMoneyLine;
+
+BoxDecoration _oldMoneyCard({double radius = 18}) => BoxDecoration(
+  color: _oldMoneyCream,
+  borderRadius: BorderRadius.circular(radius),
+  border: Border.all(color: _oldMoneyGold.withValues(alpha: 0.55)),
+);
+
+Widget _tituloSeccion(String texto) => Text(
+  texto,
+  style: const TextStyle(
+    fontFamily: StyleMateTypography.fontDisplay,
+    fontFamilyFallback: StyleMateTypography.fontFamilyFallback,
+    fontSize: 17,
+    fontWeight: FontWeight.w600,
+    color: _oldMoneyText,
+  ),
+);
+
+InputDecoration _campoOldMoney({
+  required String label,
+  String? hint,
+  String? helper,
+  String? error,
+  bool dense = false,
+}) {
+  OutlineInputBorder borde(Color color, [double width = 1]) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: color, width: width),
+      );
+  return InputDecoration(
+    labelText: label,
+    hintText: hint,
+    helperText: helper,
+    errorText: error,
+    isDense: dense,
+    filled: true,
+    fillColor: _oldMoneyCream,
+    labelStyle: const TextStyle(color: _oldMoneyMuted),
+    hintStyle: const TextStyle(color: _oldMoneyMuted),
+    helperStyle: const TextStyle(color: _oldMoneyMuted),
+    errorStyle: const TextStyle(color: Color(0xFF7A2E2E)),
+    enabledBorder: borde(_oldMoneyLine),
+    border: borde(_oldMoneyLine),
+    focusedBorder: borde(_oldMoneyGold, 1.5),
+    errorBorder: borde(const Color(0xFF7A2E2E)),
+    focusedErrorBorder: borde(const Color(0xFF7A2E2E), 1.5),
+  );
 }

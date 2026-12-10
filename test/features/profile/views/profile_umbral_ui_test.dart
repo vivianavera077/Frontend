@@ -164,4 +164,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('a 320 dp con fuente ampliada no desborda', (tester) async {
+    tester.view.physicalSize = const Size(320, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final vm = ProfileViewModel(
+      sessionRepository: _Sesion(),
+      profileService: _Servicio(),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: StyleMateTheme.light(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(1.8)),
+          child: child!,
+        ),
+        home: ProfileScreen(
+          viewModel: vm,
+          onSignOutRequested: () async {},
+          onVerGuardados: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'identidad y outfits');
+    await tester.tap(find.byKey(const ValueKey('perfil-segmento-1')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'preferencias');
+  });
 }

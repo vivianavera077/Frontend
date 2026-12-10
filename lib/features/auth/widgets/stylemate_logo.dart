@@ -10,7 +10,8 @@ class StyleMateLogo extends StatelessWidget {
   const StyleMateLogo({super.key, this.width = 168});
 
   final double width;
-  static const String assetPath = 'assets/images/StyleMate.png';
+  static const String assetPath =
+      'assets/images/stylemate_logo_oficial_transparente.png';
 
   @override
   Widget build(BuildContext context) {

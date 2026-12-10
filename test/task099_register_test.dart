@@ -100,7 +100,7 @@ void main() {
         expect(find.byType(StyleMateLogo), findsOneWidget);
         expect(find.byType(AuthCard), findsOneWidget);
         expect(find.byType(SingleChildScrollView), findsOneWidget);
-        expect(find.text('Crea tu estilo'), findsOneWidget);
+        expect(find.text('CREA TU ESTILO'), findsOneWidget);
         expect(find.text('Crear cuenta'), findsOneWidget);
         expect(find.text('Registrar cuenta'), findsOneWidget);
         expect(find.text('¿Ya tienes cuenta? Inicia sesión'), findsOneWidget);
@@ -121,7 +121,10 @@ void main() {
         expect(fields[0].optional, isTrue);
         expect(fields[1].optional, isFalse);
 
-        expect(StyleMateLogo.assetPath, 'assets/images/StyleMate.png');
+        expect(
+          StyleMateLogo.assetPath,
+          'assets/images/stylemate_logo_oficial_transparente.png',
+        );
         final assetImages = tester.widgetList<Image>(find.byType(Image));
         final sameAsset = assetImages.where(
           (image) =>
@@ -144,7 +147,7 @@ void main() {
       await _pumpRegister(tester, repository: repository);
 
       for (final text in <String>[
-        'Crea tu estilo',
+        'CREA TU ESTILO',
         'Crear cuenta',
         'Nombre',
         'Correo electrónico',

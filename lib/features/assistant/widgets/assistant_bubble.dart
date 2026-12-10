@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:stylemate/core/theme/stylemate_colors.dart';
-import 'package:stylemate/core/theme/stylemate_theme.dart';
 
 /// Burbuja flotante del asistente de estilo (TASK-116).
 ///
@@ -36,11 +35,11 @@ class AssistantBubble extends StatelessWidget {
       child: Tooltip(
         message: etiqueta,
         child: Material(
-          color: StyleMateColors.actionPrimary,
+          color: StyleMateColors.oldMoneyCream,
           elevation: 3,
-          shadowColor: StyleMateColors.smDeepPurple.withValues(alpha: 0.30),
+          shadowColor: StyleMateColors.oldMoneyGold.withValues(alpha: 0.30),
           shape: const CircleBorder(
-            side: BorderSide(color: StyleMateTheme.complementary, width: 2),
+            side: BorderSide(color: StyleMateColors.oldMoneyGold, width: 2),
           ),
           child: InkWell(
             customBorder: const CircleBorder(),
@@ -50,9 +49,9 @@ class AssistantBubble extends StatelessWidget {
               height: tamano,
               child: Center(
                 child: Icon(
-                  Icons.smart_toy_outlined,
+                  Icons.auto_awesome,
                   size: 30,
-                  color: StyleMateColors.onActionPrimary,
+                  color: StyleMateColors.oldMoneyGold,
                 ),
               ),
             ),
